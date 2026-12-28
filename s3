@@ -18,12 +18,15 @@
 #
 # https://github.com/MayaraCloud/apt-transport-s3
 
+import email.utils
 import hashlib
 import hmac
 import json
 import os
+import re
 import socket
 import ssl
+import stat
 import sys
 import time
 import urllib.error
@@ -48,6 +51,19 @@ TOKEN_HEADER_TTL = "X-aws-ec2-metadata-token-ttl-seconds"
 
 def wait_time(c):
     return pow(2, c) - 1
+
+
+def resume_info(filename):
+    """Return (size, mtime) to resume a partial download, or (0, None)."""
+    if not filename:
+        return 0, None
+    try:
+        st = os.stat(filename)
+    except OSError:
+        return 0, None
+    if stat.S_ISREG(st.st_mode) and st.st_size > 0:
+        return st.st_size, st.st_mtime
+    return 0, None
 
 
 class AWSCredentials(object):
@@ -290,11 +306,11 @@ cause is that you don't have IAM role on this machine")
         kSigning = self.v4Sign(kService, 'aws4_request')
         return kSigning
 
-    def uriopen(self, uri, resumeFile=None):
+    def uriopen(self, uri, resumeSize=0, ifUnmodifiedSince=None):
         """uriopen(uri) open the remote file and return a file object."""
         try:
-            return urllib.request.urlopen(self._request(uri, resumeFile),
-                                          None, 30)
+            return urllib.request.urlopen(
+                self._request(uri, resumeSize, ifUnmodifiedSince), None, 30)
         except urllib.error.HTTPError as e:
             # HTTPError is a "file like object" similar to what
             # urllib.request.urlopen returns, so return it and let caller
@@ -319,7 +335,7 @@ cause is that you don't have IAM role on this machine")
         except socket.timeout:
             raise Exception("Socket timeout")
 
-    def _request(self, uri, resumeFile=None):
+    def _request(self, uri, resumeSize=0, ifUnmodifiedSince=None):
         uri_parsed = urllib.parse.urlparse(uri)
         # Below if statement is to accommodate AWS guidance in regards buckets
         # naming convention presented in
@@ -356,9 +372,12 @@ cause is that you don't have IAM role on this machine")
 
         request = urllib.request.Request(s3url)
 
-        if resumeFile and os.path.exists(resumeFile):
-            resumeSize = os.path.getsize(resumeFile)
+        if resumeSize > 0:
             request.add_header('Range', 'bytes=%d-' % resumeSize)
+            if ifUnmodifiedSince is not None:
+                request.add_header(
+                    'If-Unmodified-Since',
+                    email.utils.formatdate(ifUnmodifiedSince, usegmt=True))
 
         request.add_header('x-amz-content-sha256', self._payload_hash(request))
 
@@ -565,6 +584,77 @@ class S3_method(object):
                     os.environ['http_proxy'] = value
                     os.environ['https_proxy'] = value
 
+    def _discard_partial(self):
+        """Remove a partial download that can not be resumed safely."""
+        try:
+            os.remove(self.filename)
+        except OSError:
+            pass
+
+    def _set_mtime_from_header(self, last_modified):
+        """Stamp self.filename with the remote Last-Modified timestamp."""
+        if not last_modified:
+            return
+        try:
+            dt = email.utils.parsedate_to_datetime(last_modified)
+            if dt is None:
+                return
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            ts = dt.timestamp()
+            os.utime(self.filename, (ts, ts))
+        except (TypeError, ValueError, OverflowError, OSError):
+            pass
+
+    @staticmethod
+    def _parse_int(value):
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return None
+
+    @classmethod
+    def _valid_content_range(cls, content_range, content_length,
+                             partial_size, expected_size):
+        """Validate a 206 Content-Range against the expected byte offset."""
+        if not isinstance(content_range, str):
+            return False
+        match = re.match(r'bytes (\d+)-(\d+)/(\d+|\*)\Z',
+                         content_range.strip())
+        if match is None or partial_size < 0 or expected_size < 0:
+            return False
+        start = int(match.group(1))
+        end = int(match.group(2))
+        if start != partial_size or partial_size != expected_size:
+            return False
+        if end < start:
+            return False
+        if content_length is not None:
+            length = cls._parse_int(content_length)
+            if length is None or length != end - start + 1:
+                return False
+        if match.group(3) == '*':
+            if expected_size == 0:
+                return False
+        else:
+            total = cls._parse_int(match.group(3))
+            if total is None or total != end + 1:
+                return False
+        return True
+
+    @classmethod
+    def _resumed_total_size(cls, response, partial_size):
+        """Return the total object size as a string, or None if unknown."""
+        content_range = response.headers.get('content-range', '')
+        match = re.match(r'bytes \d+-\d+/(\d+|\*)\Z', content_range.strip())
+        total = cls._parse_int(match.group(1)) if match else None
+        if total is not None:
+            return str(total)
+        length = cls._parse_int(response.headers.get('content-length'))
+        if length is not None:
+            return str(partial_size + length)
+        return None
+
     def format_error_response(self, response):
         """Extracts Info from AWS Error Repsonse and returns a formatted string
 
@@ -595,9 +685,17 @@ class S3_method(object):
         self.filename = msg['Filename'][0]
 
         self.send_status({'URI': self.uri, 'Message': 'Waiting for headers'})
+        allow_resume = True
         for i in range(0, RETRIES):
+            if allow_resume:
+                resume_size, resume_mtime = resume_info(self.filename)
+            else:
+                resume_size, resume_mtime = 0, None
             try:
-                response = self.iam.uriopen(self.uri, resumeFile=self.filename)
+                response = self.iam.uriopen(
+                    self.uri,
+                    resumeSize=resume_size,
+                    ifUnmodifiedSince=resume_mtime)
             except ssl.SSLError as e:
                 if 'timed out' in e.message:
                     time.sleep(wait_time(i + 1))
@@ -611,6 +709,15 @@ class S3_method(object):
             self.send_status({
                 'URI': self.uri,
                 'Message': 'Waiting for headers'})
+
+            # 412 Precondition Failed (remote object changed since partial
+            # download) or 416 Range Not Satisfiable (stale/oversized partial):
+            # discard the partial file and retry from scratch without Range.
+            if response.code in (412, 416) and resume_size > 0:
+                response.close()
+                self._discard_partial()
+                allow_resume = False
+                continue
 
             # 206 = Partial Content, we now support resume
             if response.code != 200 and response.code != 206:
@@ -638,10 +745,37 @@ class S3_method(object):
 
                 return
 
+            resuming = False
             if response.code == 206:
-                partialFileSize = os.path.getsize(self.filename)
-                partialcontentlen = int(response.headers.get('content-length'))
-                contentlength = str(partialFileSize + partialcontentlen)
+                content_range = response.headers.get('content-range', '')
+                content_length = response.headers.get('content-length')
+                if resume_size > 0:
+                    partial_file_size, _ = resume_info(self.filename)
+                    if not self._valid_content_range(
+                            content_range, content_length,
+                            partial_file_size, resume_size):
+                        # Partial file does not match the served range (stale
+                        # file or proxy): drop it and download from scratch.
+                        response.close()
+                        self._discard_partial()
+                        allow_resume = False
+                        continue
+                    resuming = True
+                    contentlength = self._resumed_total_size(
+                        response, partial_file_size)
+                else:
+                    # A 206 without a Range request is only usable if it
+                    # covers the full object from byte 0.
+                    if not self._valid_content_range(
+                            content_range, content_length, 0, 0):
+                        response.close()
+                        self.send_uri_failure({
+                            'URI': self.uri,
+                            'Message': 'Invalid 206 response: missing or '
+                                       'unexpected Content-Range',
+                            'FailReason': 'HttpError206'})
+                        return
+                    contentlength = self._resumed_total_size(response, 0)
             else:
                 contentlength = response.headers.get('content-length')
 
@@ -654,7 +788,7 @@ class S3_method(object):
             hash_sha512 = hashlib.sha512()
             hash_md5 = hashlib.md5()
             # read partial file to get the running hash
-            if response.code == 206:
+            if resuming:
                 with open(self.filename, 'rb') as partialFile:
                     while True:
                         data = partialFile.read(4096)
@@ -687,6 +821,8 @@ class S3_method(object):
             finally:
                 response.close()
                 f.close()
+                self._set_mtime_from_header(
+                    response.headers.get('last-modified'))
 
         else:
             raise Exception("Fetch request timed out")
