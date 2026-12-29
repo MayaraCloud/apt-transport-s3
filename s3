@@ -41,8 +41,8 @@ from configobj import ConfigObj
 RETRIES = 5
 
 SPECIAL_REGION_ENDPOINTS = {
-    'cn-north-1': 's3.cn-north-1.amazonaws.com.cn',
-    'cn-northwest-1': 's3.cn-northwest-1.amazonaws.com.cn'
+    "cn-north-1": "s3.cn-north-1.amazonaws.com.cn",
+    "cn-northwest-1": "s3.cn-northwest-1.amazonaws.com.cn",
 }
 
 TOKEN_TTL_SECONDS = 21600
@@ -75,15 +75,17 @@ class AWSCredentials:
 
     def __init__(self, config_file=None):
         self.conf_file = config_file
-        host = 'http://169.254.169.254'
-        path_session_token = 'latest/api/token'
-        path_sec_cred = '/latest/meta-data/iam/security-credentials/'
-        path_instance_metadata = '/latest/dynamic/instance-identity/document'
-        self.session_token_metadata = urllib.parse.urljoin(host,
-                                                           path_session_token)
+        host = "http://169.254.169.254"
+        path_session_token = "latest/api/token"
+        path_sec_cred = "/latest/meta-data/iam/security-credentials/"
+        path_instance_metadata = "/latest/dynamic/instance-identity/document"
+        self.session_token_metadata = urllib.parse.urljoin(
+            host, path_session_token
+        )
         self.credentials_metadata = urllib.parse.urljoin(host, path_sec_cred)
-        self.instance_metadata = urllib.parse.urljoin(host,
-                                                      path_instance_metadata)
+        self.instance_metadata = urllib.parse.urljoin(
+            host, path_instance_metadata
+        )
         self.session_token = None
         self.path_style = False
         # We'll cache the region for every bucket we see
@@ -101,8 +103,9 @@ class AWSCredentials:
         # Get IMDSv2 session token
         request = urllib.request.Request(
             self.session_token_metadata,
-            method='PUT',
-            headers={TOKEN_HEADER_TTL: TOKEN_TTL_SECONDS})
+            method="PUT",
+            headers={TOKEN_HEADER_TTL: TOKEN_TTL_SECONDS},
+        )
 
         response = None
 
@@ -115,17 +118,19 @@ class AWSCredentials:
                 self.session_token = response.read()
                 break
             except ssl.SSLError as e:
-                if 'IMDSv2 timed out' in e.message:
+                if "IMDSv2 timed out" in e.message:
                     time.sleep(wait_time(i + 1))
                 else:
                     raise e
             except socket.timeout:
                 time.sleep(wait_time(i + 1))
             except urllib.error.URLError as e:
-                if hasattr(e, 'reason'):
-                    raise Exception(f"IMDSv2 URL error reason: {e.reason}, \
-probable cause is that you don't have IAM role on this machine")
-                elif hasattr(e, 'code'):
+                if hasattr(e, "reason"):
+                    raise Exception(
+                        f"IMDSv2 URL error reason: {e.reason}, \
+probable cause is that you don't have IAM role on this machine"
+                    )
+                elif hasattr(e, "code"):
                     raise Exception(f"Server error code: {e.code}")
             finally:
                 if response:
@@ -140,7 +145,8 @@ probable cause is that you don't have IAM role on this machine")
         # Read IAM role from AWS metadata store
         request = urllib.request.Request(
             self.credentials_metadata,
-            headers={TOKEN_HEADER: self.session_token})
+            headers={TOKEN_HEADER: self.session_token},
+        )
 
         response = None
 
@@ -153,17 +159,19 @@ probable cause is that you don't have IAM role on this machine")
                 self.iamrole = str(response.read(), "utf-8")
                 break
             except ssl.SSLError as e:
-                if 'timed out' in e.message:
+                if "timed out" in e.message:
                     time.sleep(wait_time(i + 1))
                 else:
                     raise e
             except socket.timeout:
                 time.sleep(wait_time(i + 1))
             except urllib.error.URLError as e:
-                if hasattr(e, 'reason'):
-                    raise Exception(f"URL error reason: {e.reason}, probable \
-cause is that you don't have IAM role on this machine")
-                elif hasattr(e, 'code'):
+                if hasattr(e, "reason"):
+                    raise Exception(
+                        f"URL error reason: {e.reason}, probable \
+cause is that you don't have IAM role on this machine"
+                    )
+                elif hasattr(e, "code"):
                     raise Exception(f"Server error code: {e.code}")
             finally:
                 if response:
@@ -193,8 +201,8 @@ cause is that you don't have IAM role on this machine")
             self.__imdsv2_ensure_token()
 
         request = urllib.request.Request(
-            url,
-            headers={TOKEN_HEADER: self.session_token})
+            url, headers={TOKEN_HEADER: self.session_token}
+        )
 
         response = None
 
@@ -204,18 +212,18 @@ cause is that you don't have IAM role on this machine")
                 response = urllib.request.urlopen(  # nosec B310
                     request, None, 30
                 )
-                return json.loads(response.read().decode('utf-8'))
+                return json.loads(response.read().decode("utf-8"))
             except ssl.SSLError as e:
-                if 'timed out' in e.message:
+                if "timed out" in e.message:
                     time.sleep(wait_time(i + 1))
                 else:
                     raise e
             except socket.timeout:
                 time.sleep(wait_time(i + 1))
             except urllib.error.URLError as e:
-                if hasattr(e, 'reason'):
+                if hasattr(e, "reason"):
                     raise Exception(f"URL error reason: {e.reason}")
-                elif hasattr(e, 'code'):
+                elif hasattr(e, "code"):
                     raise Exception(f"Server error code: {e.code}")
             finally:
                 if response:
@@ -224,20 +232,20 @@ cause is that you don't have IAM role on this machine")
         raise Exception(f"request for {url} timed out")
 
     def __get_region(self, config):
-        """ We need to know in which region bucket with the repository is, thus
+        """We need to know in which region bucket with the repository is, thus
         this fucntion is going to load it from the config file or instance
         metadata
         """
         # try to load region from config file
-        region = config.get('Region')
+        region = config.get("Region")
         # if region is not defied load it from instance metadata
-        if region is None or region == '':
-            region = self.__request_json(self.instance_metadata)['region']
+        if region is None or region == "":
+            region = self.__request_json(self.instance_metadata)["region"]
 
         return region
 
     def __get_endpoint_for_region(self, region):
-        """ Return the S3 endpoint host for the given region.
+        """Return the S3 endpoint host for the given region.
 
         If a custom Endpoint is configured it takes priority over region-based
         URL construction (and disables automatic 301 region redirects).
@@ -251,18 +259,18 @@ cause is that you don't have IAM role on this machine")
         if region in list(SPECIAL_REGION_ENDPOINTS.keys()):
             host = SPECIAL_REGION_ENDPOINTS[region]
         else:
-            host = f's3.{region}.amazonaws.com'
+            host = f"s3.{region}.amazonaws.com"
 
         return host
 
     def __get_path_style(self, config) -> bool:
-        """ Check if path style addressing is configured in the config file, if
+        """Check if path style addressing is configured in the config file, if
         it is return it as bool.
         If in the config is not a boolean but some rubish throw a type error.
         """
         try:
             # getting path style from config file
-            path_style = config.as_bool('PathStyle')
+            path_style = config.as_bool("PathStyle")
         except (KeyError, AttributeError):
             path_style = False
 
@@ -288,12 +296,12 @@ cause is that you don't have IAM role on this machine")
         # Setting up AWS creds based on environment variables if env vars
         # doesn't exist setting var value to None
         if data.get("AccessKeyId") is None:
-            data['AccessKeyId'] = os.environ.get("AWS_ACCESS_KEY_ID")
-            data['SecretAccessKey'] = os.environ.get("AWS_SECRET_ACCESS_KEY")
-            data['Token'] = os.environ.get("AWS_SESSION_TOKEN")
+            data["AccessKeyId"] = os.environ.get("AWS_ACCESS_KEY_ID")
+            data["SecretAccessKey"] = os.environ.get("AWS_SECRET_ACCESS_KEY")
+            data["Token"] = os.environ.get("AWS_SESSION_TOKEN")
 
         if data.get("Region") is None:
-            data['Region'] = os.environ.get("AWS_REGION")
+            data["Region"] = os.environ.get("AWS_REGION")
 
         self.default_region = self.__get_region(data)
         self.default_endpoint = data.get("Endpoint")
@@ -301,29 +309,30 @@ cause is that you don't have IAM role on this machine")
 
         if data.get("AccessKeyId") is None:
             self.__get_role()
-            data = self.__request_json(urllib.parse.urljoin(
-                self.credentials_metadata,
-                self.iamrole))
+            data = self.__request_json(
+                urllib.parse.urljoin(self.credentials_metadata, self.iamrole)
+            )
 
-        self.access_key = data['AccessKeyId']
-        if self.access_key is None or self.access_key == '':
+        self.access_key = data["AccessKeyId"]
+        if self.access_key is None or self.access_key == "":
             raise Exception("AccessKeyId required")
 
-        self.secret_key = data['SecretAccessKey']
-        if self.secret_key is None or self.secret_key == '':
+        self.secret_key = data["SecretAccessKey"]
+        if self.secret_key is None or self.secret_key == "":
             raise Exception("SecretAccessKey required")
 
-        self.token = data.get('Token')
+        self.token = data.get("Token")
 
     def v4Sign(self, key, msg):
-        return hmac.new(key, msg.encode('utf-8'), hashlib.sha256).digest()
+        return hmac.new(key, msg.encode("utf-8"), hashlib.sha256).digest()
 
     def getSignatureKey(self, dateStamp, serviceName, region):
         kDate = self.v4Sign(
-            ('AWS4' + self.secret_key).encode('utf-8'), dateStamp)
+            ("AWS4" + self.secret_key).encode("utf-8"), dateStamp
+        )
         kRegion = self.v4Sign(kDate, region)
         kService = self.v4Sign(kRegion, serviceName)
-        kSigning = self.v4Sign(kService, 'aws4_request')
+        kSigning = self.v4Sign(kService, "aws4_request")
         return kSigning
 
     def uriopen(self, uri, resumeSize=0, ifUnmodifiedSince=None):
@@ -333,8 +342,10 @@ cause is that you don't have IAM role on this machine")
             try:
                 # _request always constructs an HTTPS URL.
                 return urllib.request.urlopen(  # nosec B310
-                    self._request(uri, resumeSize, ifUnmodifiedSince,
-                                  region), None, 30)
+                    self._request(uri, resumeSize, ifUnmodifiedSince, region),
+                    None,
+                    30,
+                )
             except urllib.error.HTTPError as e:
                 # HTTPError is a "file like object" similar to what
                 # urllib.request.urlopen returns, so return it and let caller
@@ -350,8 +361,9 @@ cause is that you don't have IAM role on this machine")
                     redirect_allowed = (
                         self.default_endpoint is None
                         and isinstance(new_region, str)
-                        and re.match(r'^[a-z0-9]+(-[a-z0-9]+)*\Z',
-                                     new_region) is not None)
+                        and re.match(r"^[a-z0-9]+(-[a-z0-9]+)*\Z", new_region)
+                        is not None
+                    )
                     if redirect_allowed and attempt > 1:
                         region = new_region
                         e.close()
@@ -370,27 +382,30 @@ cause is that you don't have IAM role on this machine")
                 return e
             # For other errors, throw an exception directly
             except urllib.error.URLError as e:
-                if hasattr(e, 'reason'):
+                if hasattr(e, "reason"):
                     raise Exception(f"URL error reason: gc {e.reason}")
-                elif hasattr(e, 'code'):
+                elif hasattr(e, "code"):
                     raise Exception(f"Server error code: gc {e.code}")
             except socket.timeout:
                 raise Exception("Socket timeout")
         raise Exception(f"Too many redirects for {uri}")
 
-    def _request(self, uri, resumeSize=0, ifUnmodifiedSince=None,
-                 new_region=None):
+    def _request(
+        self, uri, resumeSize=0, ifUnmodifiedSince=None, new_region=None
+    ):
         uri_parsed = urllib.parse.urlparse(uri)
         # Below if statement is to accommodate AWS guidance in regards buckets
         # naming convention presented in
         # https://docs.aws.amazon.com/AmazonS3/latest/dev/BucketRestrictions.html
         # S3 bucket names for apt repo can NOT contain '.' in the name
         # otherwise TLS certs are broken
-        if '.' in uri_parsed.netloc:
-            raise Exception("uri should not include fully qualified domain \
- name for bucket")
+        if "." in uri_parsed.netloc:
+            raise Exception(
+                "uri should not include fully qualified domain \
+ name for bucket"
+            )
 
-        scheme = 'https'
+        scheme = "https"
         bucket = uri_parsed.netloc
         if new_region is None:
             region = self.__get_region_for_bucket(bucket)
@@ -398,51 +413,42 @@ cause is that you don't have IAM role on this machine")
             self.bucket_regions[bucket] = new_region
             region = new_region
         host = self.__get_endpoint_for_region(region)
-        quoted_path = urllib.parse.quote(uri_parsed.path, safe='-._~/')
+        quoted_path = urllib.parse.quote(uri_parsed.path, safe="-._~/")
         if self.path_style:
-            path = f'/{bucket}{quoted_path}'
+            path = f"/{bucket}{quoted_path}"
         else:
-            host = f'{bucket}.{host}'
+            host = f"{bucket}.{host}"
             path = quoted_path
 
-        s3url = urllib.parse.urlunparse(
-            (
-                scheme,
-                host,
-                path,
-                '',
-                '',
-                ''
-            )
-        )
+        s3url = urllib.parse.urlunparse((scheme, host, path, "", "", ""))
 
         request = urllib.request.Request(s3url)
 
         if resumeSize > 0:
-            request.add_header('Range', f'bytes={resumeSize}-')
+            request.add_header("Range", f"bytes={resumeSize}-")
             if ifUnmodifiedSince is not None:
                 request.add_header(
-                    'If-Unmodified-Since',
-                    email.utils.formatdate(ifUnmodifiedSince, usegmt=True))
+                    "If-Unmodified-Since",
+                    email.utils.formatdate(ifUnmodifiedSince, usegmt=True),
+                )
 
-        request.add_header('x-amz-content-sha256', self._payload_hash(request))
+        request.add_header("x-amz-content-sha256", self._payload_hash(request))
 
         # Create a date for headers and the credential string
-        amzdate = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+        amzdate = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
-        request.add_header('x-amz-date', amzdate)
+        request.add_header("x-amz-date", amzdate)
 
-        if self.token is not None and self.token != '':
-            request.add_header('x-amz-security-token', self.token)
+        if self.token is not None and self.token != "":
+            request.add_header("x-amz-security-token", self.token)
 
         canonical_request = self._canonical_request(request, host, amzdate)
 
         authorization_header = self._authorization_header(
-            canonical_request,
-            amzdate,
-            region)
+            canonical_request, amzdate, region
+        )
 
-        request.add_header('Authorization', authorization_header)
+        request.add_header("Authorization", authorization_header)
 
         return request
 
@@ -451,20 +457,25 @@ cause is that you don't have IAM role on this machine")
         AWS documentation for signing requests with v4Sign:
             https://docs.aws.amazon.com/general/latest/gr/sigv4_signing.html
         """
-        datestamp = amzdate.split('T')[0]
+        datestamp = amzdate.split("T")[0]
 
-        algorithm = 'AWS4-HMAC-SHA256'
-        credential_scope = datestamp + '/' + region + '/s3/aws4_request'
+        algorithm = "AWS4-HMAC-SHA256"
+        credential_scope = datestamp + "/" + region + "/s3/aws4_request"
 
-        string_to_sign = algorithm + '\n' \
-            + amzdate + '\n' \
-            + credential_scope + '\n' \
+        string_to_sign = (
+            algorithm
+            + "\n"
+            + amzdate
+            + "\n"
+            + credential_scope
+            + "\n"
             + canonical_request
+        )
 
-        signing_key = self.getSignatureKey(datestamp, 's3', region)
-        signature = hmac.new(signing_key,
-                             string_to_sign.encode('utf-8'),
-                             hashlib.sha256).hexdigest()
+        signing_key = self.getSignatureKey(datestamp, "s3", region)
+        signature = hmac.new(
+            signing_key, string_to_sign.encode("utf-8"), hashlib.sha256
+        ).hexdigest()
 
         authorization_header = (
             f"{algorithm} Credential={self.access_key}/{credential_scope}, "
@@ -477,48 +488,62 @@ cause is that you don't have IAM role on this machine")
     def _canonical_request(self, request, host, amzdate):
 
         canonical_uri = request.selector
-        canonical_querystring = ''
+        canonical_querystring = ""
 
-        canonical_headers = 'host:' + host + '\n' \
-                            + 'x-amz-content-sha256:' \
-                            + self._payload_hash(request) + '\n' \
-                            + 'x-amz-date:' + amzdate + '\n'
-
-        if self.token is not None and self.token != '':
-            canonical_headers += 'x-amz-security-token:' + self.token + '\n'
-
-        canonical_request = request.get_method() + '\n' \
-            + canonical_uri + '\n' \
-            + canonical_querystring + '\n' \
-            + canonical_headers + '\n' \
-            + self._signed_headers() + '\n' \
+        canonical_headers = (
+            "host:"
+            + host
+            + "\n"
+            + "x-amz-content-sha256:"
             + self._payload_hash(request)
+            + "\n"
+            + "x-amz-date:"
+            + amzdate
+            + "\n"
+        )
 
-        return hashlib.sha256(canonical_request.encode('utf-8')).hexdigest()
+        if self.token is not None and self.token != "":
+            canonical_headers += "x-amz-security-token:" + self.token + "\n"
+
+        canonical_request = (
+            request.get_method()
+            + "\n"
+            + canonical_uri
+            + "\n"
+            + canonical_querystring
+            + "\n"
+            + canonical_headers
+            + "\n"
+            + self._signed_headers()
+            + "\n"
+            + self._payload_hash(request)
+        )
+
+        return hashlib.sha256(canonical_request.encode("utf-8")).hexdigest()
 
     def _signed_headers(self):
-        signed_headers = 'host;x-amz-content-sha256;x-amz-date'
-        if self.token is not None and self.token != '':
-            signed_headers += ';x-amz-security-token'
+        signed_headers = "host;x-amz-content-sha256;x-amz-date"
+        if self.token is not None and self.token != "":
+            signed_headers += ";x-amz-security-token"
         return signed_headers
 
     def _payload_hash(self, request):
         payload = request.data
         if payload is None:
-            payload = b''
+            payload = b""
 
         return hashlib.sha256(payload).hexdigest()
 
 
 class APTMessage:
     MESSAGE_CODES = {
-        100: 'Capabilities',
-        102: 'Status',
-        200: 'URI Start',
-        201: 'URI Done',
-        400: 'URI Failure',
-        600: 'URI Acquire',
-        601: 'Configuration',
+        100: "Capabilities",
+        102: "Status",
+        200: "URI Start",
+        201: "URI Done",
+        400: "URI Failure",
+        600: "URI Acquire",
+        601: "Configuration",
     }
 
     def __init__(self, code, headers):
@@ -526,23 +551,23 @@ class APTMessage:
         self.headers = headers
 
     def encode(self):
-        result = f'{self.code} {self.MESSAGE_CODES[self.code]}\n'
+        result = f"{self.code} {self.MESSAGE_CODES[self.code]}\n"
         for item in list(self.headers.keys()):
             if self.headers[item] is not None:
-                result += f'{item}: {self.headers[item]}\n'
-        return result + '\n'
+                result += f"{item}: {self.headers[item]}\n"
+        return result + "\n"
 
 
 class S3_method:
     __eof = False
 
-    def __init__(self, config_file='/etc/apt/s3auth.conf'):
+    def __init__(self, config_file="/etc/apt/s3auth.conf"):
         self.iam = AWSCredentials(config_file)
         self.iam.get_credentials()
         self.send_capabilities()
 
-    def fail(self, message='Failed'):
-        self.send_uri_failure({'URI': self.uri, 'Message': message})
+    def fail(self, message="Failed"):
+        self.send_uri_failure({"URI": self.uri, "Message": message})
 
     def _read_message(self):
         """
@@ -553,21 +578,21 @@ class S3_method:
             return None
         result = {}
         line = sys.stdin.readline()
-        while line == '\n':
+        while line == "\n":
             line = sys.stdin.readline()
         if not line:
             self.__eof = True
             return None
         s = line.split(" ", 1)
-        result['_number'] = int(s[0])
-        result['_text'] = s[1].strip()
+        result["_number"] = int(s[0])
+        result["_text"] = s[1].strip()
 
         while not self.__eof:
             line = sys.stdin.readline()
             if not line:
                 self.__eof = True
                 return result
-            if line == '\n':
+            if line == "\n":
                 return result
             (item, value) = line.split(":", 1)
             if not result.get(item):
@@ -580,10 +605,14 @@ class S3_method:
         sys.stdout.write(message.encode())
 
     def send_capabilities(self):
-        self.send(100, {
-            'Version': '1.1',
-            'Single-Instance': 'true',
-            'Send-Config': 'true'})
+        self.send(
+            100,
+            {
+                "Version": "1.1",
+                "Single-Instance": "true",
+                "Send-Config": "true",
+            },
+        )
 
     def send_status(self, headers):
         self.send(102, headers)
@@ -603,18 +632,18 @@ class S3_method:
             message = self._read_message()
             if message is None:
                 return 0
-            if message['_number'] == 601:
+            if message["_number"] == 601:
                 try:
                     self.configure(message)
                 except Exception as e:
                     self.fail(e.__class__.__name__ + ": " + str(e))
-            elif message['_number'] == 600:
+            elif message["_number"] == 600:
                 try:
                     self.fetch(message)
                 except Exception as e:
                     self.fail(e.__class__.__name__ + ": " + str(e))
             else:
-                self.fail(str(message['_text']))
+                self.fail(str(message["_text"]))
 
     def configure(self, message):
         """
@@ -622,12 +651,12 @@ class S3_method:
         all available options with in 'Config-Item' and lookinup
         'Acquire::http::Proxy'
         """
-        for item in message['Config-Item']:
-            if item.startswith('Acquire::http::Proxy'):
-                (key, value) = item.split('=', 1)
-                if key == 'Acquire::http::Proxy':
-                    os.environ['http_proxy'] = value
-                    os.environ['https_proxy'] = value
+        for item in message["Config-Item"]:
+            if item.startswith("Acquire::http::Proxy"):
+                (key, value) = item.split("=", 1)
+                if key == "Acquire::http::Proxy":
+                    os.environ["http_proxy"] = value
+                    os.environ["https_proxy"] = value
 
     def _discard_partial(self):
         """Remove a partial download that can not be resumed safely."""
@@ -659,13 +688,15 @@ class S3_method:
             return None
 
     @classmethod
-    def _valid_content_range(cls, content_range, content_length,
-                             partial_size, expected_size):
+    def _valid_content_range(
+        cls, content_range, content_length, partial_size, expected_size
+    ):
         """Validate a 206 Content-Range against the expected byte offset."""
         if not isinstance(content_range, str):
             return False
-        match = re.match(r'bytes (\d+)-(\d+)/(\d+|\*)\Z',
-                         content_range.strip())
+        match = re.match(
+            r"bytes (\d+)-(\d+)/(\d+|\*)\Z", content_range.strip()
+        )
         if match is None or partial_size < 0 or expected_size < 0:
             return False
         start = int(match.group(1))
@@ -678,7 +709,7 @@ class S3_method:
             length = cls._parse_int(content_length)
             if length is None or length != end - start + 1:
                 return False
-        if match.group(3) == '*':
+        if match.group(3) == "*":
             if expected_size == 0:
                 return False
         else:
@@ -690,12 +721,12 @@ class S3_method:
     @classmethod
     def _resumed_total_size(cls, response, partial_size):
         """Return the total object size as a string, or None if unknown."""
-        content_range = response.headers.get('content-range', '')
-        match = re.match(r'bytes \d+-\d+/(\d+|\*)\Z', content_range.strip())
+        content_range = response.headers.get("content-range", "")
+        match = re.match(r"bytes \d+-\d+/(\d+|\*)\Z", content_range.strip())
         total = cls._parse_int(match.group(1)) if match else None
         if total is not None:
             return str(total)
-        length = cls._parse_int(response.headers.get('content-length'))
+        length = cls._parse_int(response.headers.get("content-length"))
         if length is not None:
             return str(partial_size + length)
         return None
@@ -715,22 +746,22 @@ class S3_method:
             # Retain stdlib XML to avoid another runtime dependency.
             error = ET.fromstring(response.read())  # nosec B314
         except ET.ParseError:
-            return ''
+            return ""
 
-        code = error.find('Code')
-        message = error.find('Message')
+        code = error.find("Code")
+        message = error.find("Message")
         if code is not None and message is not None:
-            return f'[{code.text}] {message.text}'
+            return f"[{code.text}] {message.text}"
 
         # fallback to returning an empty string
-        return ''
+        return ""
 
     def fetch(self, msg):
-        self.uri = msg['URI'][0]
+        self.uri = msg["URI"][0]
 
-        self.filename = msg['Filename'][0]
+        self.filename = msg["Filename"][0]
 
-        self.send_status({'URI': self.uri, 'Message': 'Waiting for headers'})
+        self.send_status({"URI": self.uri, "Message": "Waiting for headers"})
         allow_resume = True
         for i in range(RETRIES):
             if allow_resume:
@@ -741,9 +772,10 @@ class S3_method:
                 response = self.iam.uriopen(
                     self.uri,
                     resumeSize=resume_size,
-                    ifUnmodifiedSince=resume_mtime)
+                    ifUnmodifiedSince=resume_mtime,
+                )
             except ssl.SSLError as e:
-                if 'timed out' in e.message:
+                if "timed out" in e.message:
                     time.sleep(wait_time(i + 1))
                     continue
                 else:
@@ -752,9 +784,9 @@ class S3_method:
                 time.sleep(wait_time(i + 1))
                 continue
 
-            self.send_status({
-                'URI': self.uri,
-                'Message': 'Waiting for headers'})
+            self.send_status(
+                {"URI": self.uri, "Message": "Waiting for headers"}
+            )
 
             # 412 Precondition Failed (remote object changed since partial
             # download) or 416 Range Not Satisfiable (stale/oversized partial):
@@ -768,19 +800,22 @@ class S3_method:
             # 206 = Partial Content, we now support resume
             if response.code != 200 and response.code != 206:
                 error_detail = self.format_error_response(response)
-                self.send_uri_failure({
-                    'URI': self.uri,
-                    'Message': (
-                        f'{response.code}  {response.msg}  {error_detail}'
-                    ),
-                    'FailReason': 'HttpError' + str(response.code)})
+                self.send_uri_failure(
+                    {
+                        "URI": self.uri,
+                        "Message": (
+                            f"{response.code}  {response.msg}  {error_detail}"
+                        ),
+                        "FailReason": "HttpError" + str(response.code),
+                    }
+                )
                 try:
                     while True:
                         data = response.read(4096)
                         if not len(data):
                             break
                 except ssl.SSLError as e:
-                    if 'timed out' in e.message:
+                    if "timed out" in e.message:
                         pass
                     else:
                         raise e
@@ -793,13 +828,16 @@ class S3_method:
 
             resuming = False
             if response.code == 206:
-                content_range = response.headers.get('content-range', '')
-                content_length = response.headers.get('content-length')
+                content_range = response.headers.get("content-range", "")
+                content_length = response.headers.get("content-length")
                 if resume_size > 0:
                     partial_file_size, _ = resume_info(self.filename)
                     if not self._valid_content_range(
-                            content_range, content_length,
-                            partial_file_size, resume_size):
+                        content_range,
+                        content_length,
+                        partial_file_size,
+                        resume_size,
+                    ):
                         # Partial file does not match the served range (stale
                         # file or proxy): drop it and download from scratch.
                         response.close()
@@ -808,27 +846,35 @@ class S3_method:
                         continue
                     resuming = True
                     contentlength = self._resumed_total_size(
-                        response, partial_file_size)
+                        response, partial_file_size
+                    )
                 else:
                     # A 206 without a Range request is only usable if it
                     # covers the full object from byte 0.
                     if not self._valid_content_range(
-                            content_range, content_length, 0, 0):
+                        content_range, content_length, 0, 0
+                    ):
                         response.close()
-                        self.send_uri_failure({
-                            'URI': self.uri,
-                            'Message': 'Invalid 206 response: missing or '
-                                       'unexpected Content-Range',
-                            'FailReason': 'HttpError206'})
+                        self.send_uri_failure(
+                            {
+                                "URI": self.uri,
+                                "Message": "Invalid 206 response: missing or "
+                                "unexpected Content-Range",
+                                "FailReason": "HttpError206",
+                            }
+                        )
                         return
                     contentlength = self._resumed_total_size(response, 0)
             else:
-                contentlength = response.headers.get('content-length')
+                contentlength = response.headers.get("content-length")
 
-            self.send_uri_start({
-                'URI': self.uri,
-                'Size': contentlength,
-                'Last-Modified': response.headers.get('last-modified')})
+            self.send_uri_start(
+                {
+                    "URI": self.uri,
+                    "Size": contentlength,
+                    "Last-Modified": response.headers.get("last-modified"),
+                }
+            )
 
             hash_sha256 = hashlib.sha256()
             hash_sha512 = hashlib.sha512()
@@ -836,7 +882,7 @@ class S3_method:
             hash_md5 = hashlib.md5(usedforsecurity=False)
             # read partial file to get the running hash
             if resuming:
-                with open(self.filename, 'rb') as partialFile:
+                with open(self.filename, "rb") as partialFile:
                     while True:
                         data = partialFile.read(4096)
                         if not len(data):
@@ -858,7 +904,7 @@ class S3_method:
                     f.write(data)
                 break
             except ssl.SSLError as e:
-                if 'timed out' in e.message:
+                if "timed out" in e.message:
                     time.sleep(wait_time(i + 1))
                 else:
                     raise e
@@ -869,27 +915,31 @@ class S3_method:
                 response.close()
                 f.close()
                 self._set_mtime_from_header(
-                    response.headers.get('last-modified'))
+                    response.headers.get("last-modified")
+                )
 
         else:
             raise Exception("Fetch request timed out")
 
-        self.send_uri_done({
-            'URI': self.uri,
-            'Filename': self.filename,
-            'Size': contentlength,
-            'Last-Modified': response.headers.get('last-modified'),
-            'MD5-Hash': hash_md5.hexdigest(),
-            'MD5Sum-Hash': hash_md5.hexdigest(),
-            'SHA256-Hash': hash_sha256.hexdigest(),
-            'SHA512-Hash': hash_sha512.hexdigest()})
+        self.send_uri_done(
+            {
+                "URI": self.uri,
+                "Filename": self.filename,
+                "Size": contentlength,
+                "Last-Modified": response.headers.get("last-modified"),
+                "MD5-Hash": hash_md5.hexdigest(),
+                "MD5Sum-Hash": hash_md5.hexdigest(),
+                "SHA256-Hash": hash_sha256.hexdigest(),
+                "SHA512-Hash": hash_sha512.hexdigest(),
+            }
+        )
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     # Exit cleanly if SIGINTed by APT
     signal.signal(signal.SIGINT, lambda *_: os._exit(128 + signal.SIGINT))
     try:
-        config = '/etc/apt/s3auth.conf'
+        config = "/etc/apt/s3auth.conf"
         if len(sys.argv) == 2 and os.path.isfile(sys.argv[1]):
             config = sys.argv[1]
         method = S3_method(config)
