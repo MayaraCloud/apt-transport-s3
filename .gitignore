@@ -1,0 +1,6 @@
+.coverage
+.pytest_cache/
+/test-report.md
+.venv/
+__pycache__/
+*.py[cod]
