@@ -823,7 +823,8 @@ class S3_method(object):
 
             hash_sha256 = hashlib.sha256()
             hash_sha512 = hashlib.sha512()
-            hash_md5 = hashlib.md5()
+            # APT requires MD5 for metadata compatibility, not security.
+            hash_md5 = hashlib.md5(usedforsecurity=False)
             # read partial file to get the running hash
             if resuming:
                 with open(self.filename, 'rb') as partialFile:
