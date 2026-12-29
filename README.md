@@ -53,10 +53,17 @@ usual environment variables.
 [IAM role](http://docs.aws.amazon.com/AWSEC2/latest/UserGuide/iam-roles-for-amazon-ec2.html)
 can provide credentials required for using private apt repositories.
 
-NOTE: Region MUST match the region the buckets are stored in and if not defined
-it will try to fetch it from the metadata service.
+`Region` sets the default AWS region (falling back to the `AWS_REGION`
+environment variable and then the EC2 instance metadata service). When using
+Amazon S3 without a custom `Endpoint`, if a bucket is in a different region
+the transport automatically follows S3 HTTP 301 redirects using the
+`x-amz-bucket-region` header, re-signs the request, and caches the resolved
+region per bucket for the session (supporting multiple buckets across regions).
+Setting `Region` to match your bucket still avoids the initial 301 round-trip.
 
-Setting Endpoint allows for using providers other than Amazon AWS. If set, Endpoint disregards Region.
+Setting `Endpoint` allows for using S3-compatible providers other than Amazon
+AWS. When `Endpoint` is set, automatic 301 region redirection is disabled and
+`Region` is used only for request signing.
 
 Example of s3auth.conf file:
 

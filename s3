@@ -227,13 +227,13 @@ cause is that you don't have IAM role on this machine")
         return region
 
     def __get_endpoint_for_region(self, region):
-        """ We assume that if endpoint attribute exists in the config this
-        takes priority over Region and bucket URL construction. If it doesn't
-        exist checking Region and comparing it to the dict containing special
-        regions (slightly different fqdn's). If it's there use it, if not
-        construct host for bucket url using Region from the config or from the
-        instance metadata (if bucket and host are in the same region it will
-        work, if not error will be thrown)
+        """ Return the S3 endpoint host for the given region.
+
+        If a custom Endpoint is configured it takes priority over region-based
+        URL construction (and disables automatic 301 region redirects).
+        Otherwise, look up special regions in SPECIAL_REGION_ENDPOINTS or
+        construct s3.<region>.amazonaws.com; cross-region 301 redirects are
+        handled in uriopen().
         """
         if self.default_endpoint is not None:
             return self.default_endpoint
