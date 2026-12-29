@@ -117,6 +117,13 @@ will invalidate virtual host style paths TLS certificates.
 
 ## Testing
 
+Run the unit test matrix with `make tests`. This requires
+[uv](https://docs.astral.sh/uv/) to install the latest stable patch release of
+CPython 3.9 through 3.14. Each version runs in an isolated environment under
+`.venv/matrix`, with a minimum of 98% coverage. The resulting matrix is written
+to `test-report.md`. Set `PYTHON_VERSIONS` to test a subset, for example
+`make tests PYTHON_VERSIONS=3.9`.
+
 The module will run in interactive mode.  It accepts on `stdin` and outputs on
 `stdout`.  The messages it accepts on stdin
 are in the following format and
