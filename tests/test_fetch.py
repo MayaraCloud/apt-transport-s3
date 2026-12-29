@@ -5,7 +5,7 @@ import socket
 from unittest.mock import Mock, call
 
 import pytest
-from conftest import MODULE, FakeResponse, make_ssl_error
+from conftest import MODULE, FakeResponse, make_ssl_error, make_url_error
 
 LAST_MODIFIED = "Wed, 21 Oct 2015 07:28:00 GMT"
 
@@ -243,6 +243,38 @@ def test_fetch_retries_request_timeouts(method, tmp_path, monkeypatch, error):
 
     sleep.assert_called_once_with(1)
     assert method.iam.uriopen.call_count == 2
+
+
+def test_fetch_retries_connect_timeouts_from_uriopen(
+    method, credentials, tmp_path, monkeypatch
+):
+    error = make_url_error(socket.timeout())
+    urlopen = Mock(side_effect=[error, success_response(body=b"data")])
+    monkeypatch.setattr(MODULE.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(credentials, "_request", Mock(return_value=Mock()))
+    monkeypatch.setattr(MODULE.time, "sleep", Mock())
+    method.iam = credentials
+
+    target = tmp_path / "Packages"
+    method.fetch(acquire(target))
+
+    assert target.read_bytes() == b"data"
+    assert urlopen.call_count == 2
+
+
+def test_fetch_does_not_retry_connection_errors(
+    method, credentials, tmp_path, monkeypatch
+):
+    error = make_url_error(ConnectionRefusedError(111, "refused"))
+    urlopen = Mock(side_effect=error)
+    monkeypatch.setattr(MODULE.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(credentials, "_request", Mock(return_value=Mock()))
+    method.iam = credentials
+
+    with pytest.raises(Exception, match="refused"):
+        method.fetch(acquire(tmp_path / "Packages"))
+
+    assert urlopen.call_count == 1
 
 
 def test_fetch_reraises_non_timeout_request_ssl_error(method, tmp_path):

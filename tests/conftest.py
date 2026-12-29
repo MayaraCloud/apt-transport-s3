@@ -45,9 +45,7 @@ def make_http_error(code, body=b"", headers=None, msg="Error"):
 
 
 def make_ssl_error(message):
-    error = ssl.SSLError(message)
-    error.message = message
-    return error
+    return ssl.SSLError(message)
 
 
 def make_url_error(reason=None, code=None, without_reason=False):

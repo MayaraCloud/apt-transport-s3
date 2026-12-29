@@ -309,10 +309,10 @@ def test_uriopen_returns_other_http_errors(credentials, monkeypatch):
 @pytest.mark.parametrize(
     "error, message",
     [
-        (make_url_error("offline"), "URL error reason: gc offline"),
+        (make_url_error("offline"), "URL error reason: offline"),
         (
             make_url_error(code=500, without_reason=True),
-            "Server error code: gc 500",
+            "Server error code: 500",
         ),
     ],
 )
@@ -326,16 +326,20 @@ def test_uriopen_formats_url_errors(credentials, monkeypatch, error, message):
         credentials.uriopen("s3://bucket/key")
 
 
-def test_uriopen_formats_socket_timeout(credentials, monkeypatch):
+TIMEOUT = socket.timeout("timed out")
+
+
+@pytest.mark.parametrize("error", [TIMEOUT, make_url_error(TIMEOUT)])
+def test_uriopen_reraises_socket_timeouts(credentials, monkeypatch, error):
     monkeypatch.setattr(
-        MODULE.urllib.request,
-        "urlopen",
-        Mock(side_effect=socket.timeout),
+        MODULE.urllib.request, "urlopen", Mock(side_effect=error)
     )
     monkeypatch.setattr(credentials, "_request", Mock(return_value=Mock()))
 
-    with pytest.raises(Exception, match="Socket timeout"):
+    with pytest.raises(socket.timeout) as raised:
         credentials.uriopen("s3://bucket/key")
+
+    assert raised.value is TIMEOUT
 
 
 def test_uriopen_handles_disabled_retry_loop(s3, credentials, monkeypatch):

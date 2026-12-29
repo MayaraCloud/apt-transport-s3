@@ -118,7 +118,7 @@ class AWSCredentials:
                 self.session_token = response.read()
                 break
             except ssl.SSLError as e:
-                if "IMDSv2 timed out" in e.message:
+                if "timed out" in str(e):
                     time.sleep(wait_time(i + 1))
                 else:
                     raise e
@@ -159,7 +159,7 @@ probable cause is that you don't have IAM role on this machine"
                 self.iamrole = str(response.read(), "utf-8")
                 break
             except ssl.SSLError as e:
-                if "timed out" in e.message:
+                if "timed out" in str(e):
                     time.sleep(wait_time(i + 1))
                 else:
                     raise e
@@ -214,7 +214,7 @@ cause is that you don't have IAM role on this machine"
                 )
                 return json.loads(response.read().decode("utf-8"))
             except ssl.SSLError as e:
-                if "timed out" in e.message:
+                if "timed out" in str(e):
                     time.sleep(wait_time(i + 1))
                 else:
                     raise e
@@ -382,12 +382,13 @@ cause is that you don't have IAM role on this machine"
                 return e
             # For other errors, throw an exception directly
             except urllib.error.URLError as e:
+                # Let the caller retry connection timeouts
+                if isinstance(getattr(e, "reason", None), socket.timeout):
+                    raise e.reason
                 if hasattr(e, "reason"):
-                    raise Exception(f"URL error reason: gc {e.reason}")
+                    raise Exception(f"URL error reason: {e.reason}")
                 elif hasattr(e, "code"):
-                    raise Exception(f"Server error code: gc {e.code}")
-            except socket.timeout:
-                raise Exception("Socket timeout")
+                    raise Exception(f"Server error code: {e.code}")
         raise Exception(f"Too many redirects for {uri}")
 
     def _request(
@@ -775,7 +776,7 @@ class S3_method:
                     ifUnmodifiedSince=resume_mtime,
                 )
             except ssl.SSLError as e:
-                if "timed out" in e.message:
+                if "timed out" in str(e):
                     time.sleep(wait_time(i + 1))
                     continue
                 else:
@@ -815,7 +816,7 @@ class S3_method:
                         if not len(data):
                             break
                 except ssl.SSLError as e:
-                    if "timed out" in e.message:
+                    if "timed out" in str(e):
                         pass
                     else:
                         raise e
@@ -904,7 +905,7 @@ class S3_method:
                     f.write(data)
                 break
             except ssl.SSLError as e:
-                if "timed out" in e.message:
+                if "timed out" in str(e):
                     time.sleep(wait_time(i + 1))
                 else:
                     raise e
