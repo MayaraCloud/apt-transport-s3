@@ -1,0 +1,44 @@
+name: Python tests
+
+on:
+  push:
+    branches: [development]
+
+permissions:
+  contents: read
+
+jobs:
+  test-matrix:
+    name: CPython 3.9-3.14
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Run tests and coverage matrix
+        run: make tests
+
+      - name: Publish coverage report
+        if: always()
+        shell: bash
+        run: |
+          if [[ -f test-report.md ]]; then
+            cat test-report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::test-report.md was not generated"
+          fi
+
+      - name: Upload coverage report
+        if: always() && hashFiles('test-report.md') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-test-coverage-report
+          path: test-report.md
+          retention-days: 30
