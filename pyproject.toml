@@ -1,0 +1,8 @@
+[tool.ruff]
+line-length = 79
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N"]
+# Preserve the transport's established class, method, argument, and local names.
+ignore = ["N801", "N802", "N803", "N806", "N817"]

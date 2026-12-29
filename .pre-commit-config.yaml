@@ -1,21 +1,72 @@
 # See https://pre-commit.com for more information
 # See https://pre-commit.com/hooks.html for more hooks
 repos:
--   repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.6.0
-    hooks:
-    -   id: trailing-whitespace
-    -   id: end-of-file-fixer
-    -   id: check-added-large-files
-    -   id: detect-private-key
-    -   id: check-merge-conflict
-    -   id: check-symlinks
--   repo: https://github.com/PyCQA/isort
-    rev: 5.13.2
-    hooks:
-    -   id: isort
-        args: [--settings-path=.github/linters/.isort.cfg]
--   repo: https://github.com/PyCQA/flake8
-    rev: 7.1.0
-    hooks:
-    -   id: flake8
+- repo: https://github.com/pre-commit/pre-commit-hooks
+  rev: v6.0.0
+  hooks:
+  -   id: trailing-whitespace
+  -   id: end-of-file-fixer
+  -   id: check-added-large-files
+  -   id: detect-private-key
+  -   id: check-merge-conflict
+  -   id: check-symlinks
+- repo: https://github.com/PyCQA/isort
+  rev: 5.13.2
+  hooks:
+  - id: isort
+    args: [--settings-path=.github/linters/.isort.cfg]
+
+# 2. Python Linting & Formatting
+- repo: https://github.com/astral-sh/ruff-pre-commit
+  rev: v0.16.10
+  hooks:
+    - id: ruff
+      name: Ruff Linter (Python)
+      description: Auto-fixes Python linting issues (E, W, F, I, N)
+      args:
+        - "--config"
+        - "pyproject.toml"
+        - "--fix"
+    - id: ruff-format
+      name: Ruff Formatter
+
+# 3. Type Checking
+- repo: local
+  hooks:
+    - id: mypy
+      name: Mypy
+      entry: mypy --ignore-missing-imports s3
+      language: system
+      pass_filenames: false
+      files: ^s3$
+
+# 4. Security Audit
+- repo: https://github.com/PyCQA/bandit
+  rev: 1.9.4
+  hooks:
+    - id: bandit
+      name: Bandit
+      args:
+        - "-r"
+        - "-ll"  # Only HIGH/MEDIUM severity
+      files: ^s3$
+
+# 5. Unit tests
+- repo: local
+  hooks:
+    - id: pytest
+      name: pytest (unit tests)
+      entry: bash -c 'PYTHONPATH= PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest $PRE_COMMIT_PYTEST_ARGS'
+      language: system
+      types: [python]
+      pass_filenames: false
+
+# 6. Dependency security scan
+- repo: local
+  hooks:
+    - id: safety
+      name: pip-audit (dependency scan)
+      entry: .venv/bin/pip-audit -r requirements-test.txt
+      language: system
+      pass_filenames: false
+      stages: [manual]
