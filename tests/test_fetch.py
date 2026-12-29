@@ -24,8 +24,7 @@ def success_response(body=b"abcdef", **kwargs):
     return FakeResponse(body=body, headers=headers, **kwargs)
 
 
-def test_fetch_downloads_file_and_reports_hashes(
-        method, tmp_path, capsys):
+def test_fetch_downloads_file_and_reports_hashes(method, tmp_path, capsys):
     target = tmp_path / "Packages"
     response = success_response()
     method.iam.uriopen = Mock(return_value=response)
@@ -79,7 +78,8 @@ def test_fetch_resumes_valid_partial_download(method, tmp_path, capsys):
 
 
 def test_fetch_resumes_with_unknown_total_and_uses_content_length(
-        method, tmp_path, capsys):
+    method, tmp_path, capsys
+):
     target = tmp_path / "Packages"
     target.write_bytes(b"abc")
     response = success_response(
@@ -98,8 +98,7 @@ def test_fetch_resumes_with_unknown_total_and_uses_content_length(
     assert "Size: 6\n" in capsys.readouterr().out
 
 
-def test_fetch_accepts_complete_206_without_resume(
-        method, tmp_path, capsys):
+def test_fetch_accepts_complete_206_without_resume(method, tmp_path, capsys):
     target = tmp_path / "Packages"
     response = success_response(
         headers={"content-range": "bytes 0-5/6"}, code=206
@@ -112,8 +111,7 @@ def test_fetch_accepts_complete_206_without_resume(
     assert "201 URI Done" in capsys.readouterr().out
 
 
-def test_fetch_rejects_invalid_206_without_resume(
-        method, tmp_path, capsys):
+def test_fetch_rejects_invalid_206_without_resume(method, tmp_path, capsys):
     target = tmp_path / "Packages"
     response = success_response(code=206)
     method.iam.uriopen = Mock(return_value=response)
@@ -130,7 +128,8 @@ def test_fetch_rejects_invalid_206_without_resume(
 
 @pytest.mark.parametrize("code", [412, 416])
 def test_fetch_discards_partial_after_failed_range_request(
-        method, tmp_path, code):
+    method, tmp_path, code
+):
     target = tmp_path / "Packages"
     target.write_bytes(b"stale")
     original_mtime = target.stat().st_mtime
@@ -152,8 +151,7 @@ def test_fetch_discards_partial_after_failed_range_request(
     ]
 
 
-def test_fetch_discards_partial_after_invalid_content_range(
-        method, tmp_path):
+def test_fetch_discards_partial_after_invalid_content_range(method, tmp_path):
     target = tmp_path / "Packages"
     target.write_bytes(b"stale")
     invalid = success_response(
@@ -197,7 +195,8 @@ def test_fetch_reports_and_drains_http_error(method, tmp_path, capsys):
     [make_ssl_error("timed out"), socket.timeout()],
 )
 def test_fetch_ignores_timeout_while_draining_http_error(
-        method, tmp_path, error):
+    method, tmp_path, error
+):
     response = FakeResponse(
         code=403,
         read_side_effect=[
@@ -212,8 +211,7 @@ def test_fetch_ignores_timeout_while_draining_http_error(
     assert response.closed
 
 
-def test_fetch_reraises_ssl_error_while_draining_http_error(
-        method, tmp_path):
+def test_fetch_reraises_ssl_error_while_draining_http_error(method, tmp_path):
     error = make_ssl_error("bad certificate")
     response = FakeResponse(
         code=403,
@@ -258,7 +256,8 @@ def test_fetch_reraises_non_timeout_request_ssl_error(method, tmp_path):
 
 
 def test_fetch_fails_after_exhausting_request_timeouts(
-        s3, method, tmp_path, monkeypatch):
+    s3, method, tmp_path, monkeypatch
+):
     monkeypatch.setattr(s3, "RETRIES", 2)
     method.iam.uriopen = Mock(side_effect=socket.timeout)
     sleep = Mock()
@@ -276,7 +275,8 @@ def test_fetch_fails_after_exhausting_request_timeouts(
     [make_ssl_error("timed out"), socket.timeout()],
 )
 def test_fetch_retries_response_read_timeouts(
-        method, tmp_path, monkeypatch, error):
+    method, tmp_path, monkeypatch, error
+):
     interrupted = success_response(read_side_effect=[error])
     response = success_response(body=b"data")
     method.iam.uriopen = Mock(side_effect=[interrupted, response])
@@ -305,7 +305,8 @@ def test_fetch_reraises_non_timeout_response_ssl_error(method, tmp_path):
 
 
 def test_fetch_hashes_existing_data_before_interrupted_resume(
-        method, tmp_path, monkeypatch, capsys):
+    method, tmp_path, monkeypatch, capsys
+):
     target = tmp_path / "Packages"
     interrupted = success_response(
         body=b"ignored",

@@ -14,8 +14,7 @@ def test_wait_time_uses_exponential_backoff(s3):
     assert [s3.wait_time(value) for value in range(5)] == [0, 1, 3, 7, 15]
 
 
-def test_resume_info_handles_missing_empty_and_non_regular_files(
-        s3, tmp_path):
+def test_resume_info_handles_missing_empty_and_non_regular_files(s3, tmp_path):
     empty = tmp_path / "empty"
     empty.touch()
 
@@ -53,9 +52,7 @@ def test_credentials_initialises_metadata_urls(s3):
 
 
 def test_region_cache_returns_cached_and_default_regions(credentials):
-    region_for_bucket = (
-        credentials._AWSCredentials__get_region_for_bucket
-    )
+    region_for_bucket = credentials._AWSCredentials__get_region_for_bucket
 
     assert region_for_bucket("one") == "eu-west-1"
     credentials.bucket_regions["one"] = "us-east-1"
@@ -64,7 +61,8 @@ def test_region_cache_returns_cached_and_default_regions(credentials):
 
 
 def test_imds_token_request_uses_put_and_closes_response(
-        credentials, monkeypatch):
+    credentials, monkeypatch
+):
     response = FakeResponse(body=b"token")
     urlopen = Mock(return_value=response)
     monkeypatch.setattr(MODULE.urllib.request, "urlopen", urlopen)
@@ -81,7 +79,8 @@ def test_imds_token_request_uses_put_and_closes_response(
 
 
 def test_imds_token_retries_timeout_and_closes_each_response(
-        credentials, monkeypatch):
+    credentials, monkeypatch
+):
     response = FakeResponse(body=b"token")
     urlopen = Mock(side_effect=[make_ssl_error("IMDSv2 timed out"), response])
     sleep = Mock()
@@ -94,8 +93,7 @@ def test_imds_token_retries_timeout_and_closes_each_response(
     sleep.assert_called_once_with(1)
 
 
-def test_imds_token_reraises_non_timeout_ssl_error(
-        credentials, monkeypatch):
+def test_imds_token_reraises_non_timeout_ssl_error(credentials, monkeypatch):
     error = make_ssl_error("certificate failure")
     monkeypatch.setattr(
         MODULE.urllib.request, "urlopen", Mock(side_effect=error)
@@ -133,8 +131,9 @@ def test_imds_token_exhausts_socket_timeouts(credentials, monkeypatch):
         ),
     ],
 )
-def test_imds_token_formats_url_errors(credentials, monkeypatch,
-                                       error, message):
+def test_imds_token_formats_url_errors(
+    credentials, monkeypatch, error, message
+):
     monkeypatch.setattr(
         MODULE.urllib.request, "urlopen", Mock(side_effect=error)
     )
@@ -191,8 +190,9 @@ def test_get_role_reuses_existing_token(credentials, monkeypatch):
         ),
     ],
 )
-def test_get_role_handles_retry_errors(credentials, monkeypatch,
-                                       errors, expected_message):
+def test_get_role_handles_retry_errors(
+    credentials, monkeypatch, errors, expected_message
+):
     credentials.session_token = b"token"
     monkeypatch.setattr(s3_module(credentials), "RETRIES", len(errors))
     monkeypatch.setattr(
@@ -252,7 +252,8 @@ def test_load_config_rejects_missing_file(credentials, tmp_path):
 
 
 def test_request_json_loads_document_and_closes_response(
-        credentials, monkeypatch):
+    credentials, monkeypatch
+):
     credentials.session_token = b"token"
     response = FakeResponse(body=json.dumps({"region": "eu-west-2"}).encode())
     monkeypatch.setattr(
@@ -290,8 +291,9 @@ def test_request_json_ensures_token(credentials, monkeypatch):
         ),
     ],
 )
-def test_request_json_handles_errors(credentials, monkeypatch,
-                                     errors, expected_message):
+def test_request_json_handles_errors(
+    credentials, monkeypatch, errors, expected_message
+):
     credentials.session_token = b"token"
     monkeypatch.setattr(s3_module(credentials), "RETRIES", len(errors))
     monkeypatch.setattr(
@@ -304,7 +306,8 @@ def test_request_json_handles_errors(credentials, monkeypatch,
 
 
 def test_request_json_retries_and_reraises_ssl_errors(
-        credentials, monkeypatch):
+    credentials, monkeypatch
+):
     credentials.session_token = b"token"
     response = FakeResponse(body=b"{}")
     monkeypatch.setattr(
@@ -329,7 +332,8 @@ def test_request_json_retries_and_reraises_ssl_errors(
 
 @pytest.mark.parametrize("configured", ["eu-central-1", "", None])
 def test_get_region_prefers_config_or_falls_back_to_metadata(
-        credentials, configured):
+    credentials, configured
+):
     config = {}
     if configured is not None:
         config["Region"] = configured
@@ -452,11 +456,13 @@ def test_get_credentials_loads_role_credentials(s3, monkeypatch):
         credentials.iamrole = "apt-role"
 
     get_role.side_effect = set_role
-    request_json = Mock(return_value={
-        "AccessKeyId": "role-key",
-        "SecretAccessKey": "role-secret",
-        "Token": "role-token",
-    })
+    request_json = Mock(
+        return_value={
+            "AccessKeyId": "role-key",
+            "SecretAccessKey": "role-secret",
+            "Token": "role-token",
+        }
+    )
     monkeypatch.setattr(credentials, "_AWSCredentials__get_role", get_role)
     monkeypatch.setattr(
         credentials, "_AWSCredentials__request_json", request_json
@@ -487,7 +493,8 @@ def test_get_credentials_loads_role_credentials(s3, monkeypatch):
     ],
 )
 def test_get_credentials_validates_required_values(
-        s3, tmp_path, monkeypatch, contents, message):
+    s3, tmp_path, monkeypatch, contents, message
+):
     config = tmp_path / "s3auth.conf"
     config.write_text(contents)
     monkeypatch.delenv("AWS_ACCESS_KEY_ID", raising=False)
@@ -506,9 +513,7 @@ def test_signature_key_uses_aws_hmac_chain(credentials):
     date_key = hmac.new(
         b"AWS4secret-key", date.encode(), hashlib.sha256
     ).digest()
-    region_key = hmac.new(
-        date_key, b"eu-west-1", hashlib.sha256
-    ).digest()
+    region_key = hmac.new(date_key, b"eu-west-1", hashlib.sha256).digest()
     service_key = hmac.new(region_key, b"s3", hashlib.sha256).digest()
     expected = hmac.new(service_key, b"aws4_request", hashlib.sha256).digest()
     assert result == expected

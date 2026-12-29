@@ -9,15 +9,14 @@ import pytest
 def write_config(tmp_path):
     config = tmp_path / "s3auth.conf"
     config.write_text(
-        "AccessKeyId = key\n"
-        "SecretAccessKey = secret\n"
-        "Region = eu-west-1\n"
+        "AccessKeyId = key\nSecretAccessKey = secret\nRegion = eu-west-1\n"
     )
     return config
 
 
 def test_main_runs_method_with_explicit_config(
-        s3, tmp_path, monkeypatch, capsys):
+    s3, tmp_path, monkeypatch, capsys
+):
     config = write_config(tmp_path)
     monkeypatch.setattr(s3.sys, "argv", ["s3", str(config)])
     monkeypatch.setattr(s3.sys, "stdin", io.StringIO(""))
@@ -34,7 +33,8 @@ def test_main_runs_method_with_explicit_config(
 
 
 def test_main_sigint_handler_exits_with_conventional_status(
-        s3, tmp_path, monkeypatch):
+    s3, tmp_path, monkeypatch
+):
     config = write_config(tmp_path)
     monkeypatch.setattr(s3.sys, "argv", ["s3", str(config)])
     monkeypatch.setattr(s3.sys, "stdin", io.StringIO(""))
@@ -55,7 +55,8 @@ def test_main_sigint_handler_exits_with_conventional_status(
 
 
 def test_main_uses_default_config_when_argument_is_not_a_file(
-        s3, tmp_path, monkeypatch):
+    s3, tmp_path, monkeypatch
+):
     monkeypatch.setattr(s3.sys, "argv", ["s3", str(tmp_path / "missing")])
     monkeypatch.setattr(s3.sys, "stdin", io.StringIO(""))
     monkeypatch.setattr(s3.signal, "signal", Mock())
@@ -70,8 +71,7 @@ def test_main_uses_default_config_when_argument_is_not_a_file(
     assert raised.value.code == 0
 
 
-def test_main_exits_cleanly_on_keyboard_interrupt(
-        s3, tmp_path, monkeypatch):
+def test_main_exits_cleanly_on_keyboard_interrupt(s3, tmp_path, monkeypatch):
     class InterruptedInput:
         def readline(self):
             raise KeyboardInterrupt

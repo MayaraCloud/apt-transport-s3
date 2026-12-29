@@ -16,8 +16,9 @@ LOADER.exec_module(MODULE)
 
 
 class FakeResponse:
-    def __init__(self, code=200, body=b"", headers=None, msg="OK",
-                 read_side_effect=None):
+    def __init__(
+        self, code=200, body=b"", headers=None, msg="OK", read_side_effect=None
+    ):
         self.code = code
         self.msg = msg
         self.headers = headers or {}

@@ -25,7 +25,8 @@ def headers(request):
 
 
 def test_virtual_host_request_signs_and_quotes_uri(
-        s3, credentials, monkeypatch):
+    s3, credentials, monkeypatch
+):
     freeze_time(s3, monkeypatch)
 
     request = credentials._request("s3://bucket/base/a file+name")
@@ -35,9 +36,10 @@ def test_virtual_host_request_signs_and_quotes_uri(
     )
     request_headers = headers(request)
     assert request_headers["x-amz-date"] == "20260102T030405Z"
-    assert request_headers["x-amz-content-sha256"] == hashlib.sha256(
-        b""
-    ).hexdigest()
+    assert (
+        request_headers["x-amz-content-sha256"]
+        == hashlib.sha256(b"").hexdigest()
+    )
     assert request_headers["x-amz-security-token"] == "session-token"
     assert request_headers["authorization"].startswith(
         "AWS4-HMAC-SHA256 Credential=access-key/"
@@ -47,8 +49,7 @@ def test_virtual_host_request_signs_and_quotes_uri(
     )
 
 
-def test_path_style_request_uses_custom_endpoint(
-        s3, credentials, monkeypatch):
+def test_path_style_request_uses_custom_endpoint(s3, credentials, monkeypatch):
     freeze_time(s3, monkeypatch)
     credentials.default_endpoint = "objects.example.test"
     credentials.path_style = True
@@ -71,9 +72,10 @@ def test_request_uses_cached_region(s3, credentials, monkeypatch):
     request = credentials._request("s3://bucket/key")
 
     assert request.host == "bucket.s3.us-west-2.amazonaws.com"
-    assert "20260102/us-west-2/s3/aws4_request" in headers(request)[
-        "authorization"
-    ]
+    assert (
+        "20260102/us-west-2/s3/aws4_request"
+        in headers(request)["authorization"]
+    )
 
 
 def test_request_can_override_and_cache_region(s3, credentials, monkeypatch):
@@ -93,7 +95,8 @@ def test_request_rejects_bucket_names_containing_dots(credentials):
 
 
 def test_resume_request_adds_range_and_precondition(
-        s3, credentials, monkeypatch):
+    s3, credentials, monkeypatch
+):
     freeze_time(s3, monkeypatch)
 
     request = credentials._request(
@@ -108,7 +111,8 @@ def test_resume_request_adds_range_and_precondition(
 
 
 def test_resume_request_omits_precondition_without_mtime(
-        s3, credentials, monkeypatch):
+    s3, credentials, monkeypatch
+):
     freeze_time(s3, monkeypatch)
 
     request = credentials._request("s3://bucket/key", resumeSize=42)
@@ -120,12 +124,14 @@ def test_payload_hash_handles_empty_and_binary_payloads(credentials):
     empty_request = urllib.request.Request("https://example.test")
     data_request = urllib.request.Request("https://example.test", data=b"abc")
 
-    assert credentials._payload_hash(empty_request) == hashlib.sha256(
-        b""
-    ).hexdigest()
-    assert credentials._payload_hash(data_request) == hashlib.sha256(
-        b"abc"
-    ).hexdigest()
+    assert (
+        credentials._payload_hash(empty_request)
+        == hashlib.sha256(b"").hexdigest()
+    )
+    assert (
+        credentials._payload_hash(data_request)
+        == hashlib.sha256(b"abc").hexdigest()
+    )
 
 
 @pytest.mark.parametrize("token", [None, "", "token"])
@@ -173,12 +179,7 @@ def test_authorization_header_matches_independent_signature(credentials):
     )
 
     scope = "20260102/eu-west-1/s3/aws4_request"
-    string_to_sign = (
-        "AWS4-HMAC-SHA256\n"
-        f"{amzdate}\n"
-        f"{scope}\n"
-        f"{canonical_hash}"
-    )
+    string_to_sign = f"AWS4-HMAC-SHA256\n{amzdate}\n{scope}\n{canonical_hash}"
     signature = hmac.new(
         credentials.getSignatureKey("20260102", "s3", "eu-west-1"),
         string_to_sign.encode(),
@@ -203,9 +204,7 @@ def test_uriopen_returns_successful_response(credentials, monkeypatch):
     result = credentials.uriopen("s3://bucket/key", 10, 1234)
 
     assert result is response
-    request_builder.assert_called_once_with(
-        "s3://bucket/key", 10, 1234, None
-    )
+    request_builder.assert_called_once_with("s3://bucket/key", 10, 1234, None)
     assert urlopen.call_args.args == (request, None, 30)
 
 
@@ -216,9 +215,7 @@ def test_uriopen_exposes_s3_error_message(credentials, monkeypatch):
     monkeypatch.setattr(
         MODULE.urllib.request, "urlopen", Mock(side_effect=error)
     )
-    monkeypatch.setattr(
-        credentials, "_request", Mock(return_value=Mock())
-    )
+    monkeypatch.setattr(credentials, "_request", Mock(return_value=Mock()))
 
     result = credentials.uriopen("s3://bucket/key")
 
@@ -227,7 +224,8 @@ def test_uriopen_exposes_s3_error_message(credentials, monkeypatch):
 
 
 def test_uriopen_follows_regional_redirect_and_caches_region(
-        credentials, monkeypatch):
+    credentials, monkeypatch
+):
     redirect = make_http_error(
         301, headers={"x-amz-bucket-region": "us-east-2"}
     )
@@ -248,17 +246,14 @@ def test_uriopen_follows_regional_redirect_and_caches_region(
 
 
 def test_uriopen_reports_region_on_final_redirect(
-        s3, credentials, monkeypatch):
+    s3, credentials, monkeypatch
+):
     monkeypatch.setattr(s3, "RETRIES", 1)
-    error = make_http_error(
-        301, headers={"x-amz-bucket-region": "us-east-2"}
-    )
+    error = make_http_error(301, headers={"x-amz-bucket-region": "us-east-2"})
     monkeypatch.setattr(
         MODULE.urllib.request, "urlopen", Mock(side_effect=error)
     )
-    monkeypatch.setattr(
-        credentials, "_request", Mock(return_value=Mock())
-    )
+    monkeypatch.setattr(credentials, "_request", Mock(return_value=Mock()))
 
     result = credentials.uriopen("s3://bucket/key")
 
@@ -270,16 +265,13 @@ def test_uriopen_reports_region_on_final_redirect(
 
 @pytest.mark.parametrize("region", ["INVALID", "", None])
 def test_uriopen_rejects_invalid_redirect_regions(
-        credentials, monkeypatch, region):
-    error = make_http_error(
-        301, headers={"x-amz-bucket-region": region}
-    )
+    credentials, monkeypatch, region
+):
+    error = make_http_error(301, headers={"x-amz-bucket-region": region})
     monkeypatch.setattr(
         MODULE.urllib.request, "urlopen", Mock(side_effect=error)
     )
-    monkeypatch.setattr(
-        credentials, "_request", Mock(return_value=Mock())
-    )
+    monkeypatch.setattr(credentials, "_request", Mock(return_value=Mock()))
 
     result = credentials.uriopen("s3://bucket/key")
 
@@ -289,17 +281,14 @@ def test_uriopen_rejects_invalid_redirect_regions(
 
 
 def test_uriopen_disables_redirect_for_custom_endpoint(
-        credentials, monkeypatch):
+    credentials, monkeypatch
+):
     credentials.default_endpoint = "objects.example.test"
-    error = make_http_error(
-        301, headers={"x-amz-bucket-region": "us-east-2"}
-    )
+    error = make_http_error(301, headers={"x-amz-bucket-region": "us-east-2"})
     monkeypatch.setattr(
         MODULE.urllib.request, "urlopen", Mock(side_effect=error)
     )
-    monkeypatch.setattr(
-        credentials, "_request", Mock(return_value=Mock())
-    )
+    monkeypatch.setattr(credentials, "_request", Mock(return_value=Mock()))
 
     result = credentials.uriopen("s3://bucket/key")
 
@@ -311,9 +300,7 @@ def test_uriopen_returns_other_http_errors(credentials, monkeypatch):
     monkeypatch.setattr(
         MODULE.urllib.request, "urlopen", Mock(side_effect=error)
     )
-    monkeypatch.setattr(
-        credentials, "_request", Mock(return_value=Mock())
-    )
+    monkeypatch.setattr(credentials, "_request", Mock(return_value=Mock()))
 
     assert credentials.uriopen("s3://bucket/key") is error
     assert error.msg == "Error"
@@ -329,14 +316,11 @@ def test_uriopen_returns_other_http_errors(credentials, monkeypatch):
         ),
     ],
 )
-def test_uriopen_formats_url_errors(credentials, monkeypatch,
-                                    error, message):
+def test_uriopen_formats_url_errors(credentials, monkeypatch, error, message):
     monkeypatch.setattr(
         MODULE.urllib.request, "urlopen", Mock(side_effect=error)
     )
-    monkeypatch.setattr(
-        credentials, "_request", Mock(return_value=Mock())
-    )
+    monkeypatch.setattr(credentials, "_request", Mock(return_value=Mock()))
 
     with pytest.raises(Exception, match=message):
         credentials.uriopen("s3://bucket/key")
@@ -348,9 +332,7 @@ def test_uriopen_formats_socket_timeout(credentials, monkeypatch):
         "urlopen",
         Mock(side_effect=socket.timeout),
     )
-    monkeypatch.setattr(
-        credentials, "_request", Mock(return_value=Mock())
-    )
+    monkeypatch.setattr(credentials, "_request", Mock(return_value=Mock()))
 
     with pytest.raises(Exception, match="Socket timeout"):
         credentials.uriopen("s3://bucket/key")

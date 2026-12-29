@@ -74,29 +74,33 @@ def run_version(minor, venv_root):
         execute(["uv", "python", "install", "--upgrade", minor])
         patch = latest_patch(minor)
         execute(["uv", "venv", "--clear", "--python", patch, str(venv)])
-        execute([
-            "uv",
-            "pip",
-            "install",
-            "--python",
-            str(python),
-            "-r",
-            str(ROOT / "requirements-test.txt"),
-        ])
-        result["interpreter"] = execute(
-            [str(python), "--version"]
-        ).stdout.strip().split()[1]
+        execute(
+            [
+                "uv",
+                "pip",
+                "install",
+                "--python",
+                str(python),
+                "-r",
+                str(ROOT / "requirements-test.txt"),
+            ]
+        )
+        result["interpreter"] = (
+            execute([str(python), "--version"]).stdout.strip().split()[1]
+        )
     except (RuntimeError, subprocess.CalledProcessError):
         return result
 
     junit_file = venv / "junit.xml"
     coverage_file = venv / "coverage.json"
     env = os.environ.copy()
-    env.update({
-        "PYTHONPATH": "",
-        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
-        "COVERAGE_FILE": str(venv / ".coverage"),
-    })
+    env.update(
+        {
+            "PYTHONPATH": "",
+            "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+            "COVERAGE_FILE": str(venv / ".coverage"),
+        }
+    )
     test_run = subprocess.run(
         [
             str(python),
@@ -126,9 +130,7 @@ def run_version(minor, venv_root):
     try:
         result.update(junit_results(junit_file))
         with coverage_file.open() as stream:
-            result["coverage"] = json.load(stream)["totals"][
-                "percent_covered"
-            ]
+            result["coverage"] = json.load(stream)["totals"]["percent_covered"]
     except (OSError, KeyError, ValueError, xml.etree.ElementTree.ParseError):
         return result
 
@@ -192,14 +194,14 @@ def parse_args():
 def main():
     args = parse_args()
     if shutil.which("uv") is None:
-        print("error: uv is required to build the Python test matrix",
-              file=sys.stderr)
+        print(
+            "error: uv is required to build the Python test matrix",
+            file=sys.stderr,
+        )
         return 2
 
     args.venv_root.mkdir(parents=True, exist_ok=True)
-    results = [
-        run_version(minor, args.venv_root) for minor in args.versions
-    ]
+    results = [run_version(minor, args.venv_root) for minor in args.versions]
     lines = report_lines(results)
     report = args.report
     if not report.is_absolute():
