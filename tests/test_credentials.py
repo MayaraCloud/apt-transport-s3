@@ -142,8 +142,11 @@ def test_imds_token_formats_url_errors(
         credentials._AWSCredentials__imdsv2_ensure_token()
 
 
-def test_get_role_requests_token_and_decodes_role(credentials, monkeypatch):
-    response = FakeResponse(body=b"apt-role")
+@pytest.mark.parametrize("body", [b"apt-role", b"apt-role\n"])
+def test_get_role_requests_token_and_decodes_role(
+    credentials, monkeypatch, body
+):
+    response = FakeResponse(body=body)
     urlopen = Mock(return_value=response)
     monkeypatch.setattr(MODULE.urllib.request, "urlopen", urlopen)
     ensure_token = Mock()
@@ -159,6 +162,18 @@ def test_get_role_requests_token_and_decodes_role(credentials, monkeypatch):
     request = urlopen.call_args.args[0]
     headers = {key.lower(): value for key, value in request.header_items()}
     assert headers["x-aws-ec2-metadata-token"] is None
+
+
+def test_get_role_rejects_empty_role_listing(credentials, monkeypatch):
+    credentials.session_token = b"token"
+    monkeypatch.setattr(
+        MODULE.urllib.request,
+        "urlopen",
+        Mock(return_value=FakeResponse(body=b"")),
+    )
+
+    with pytest.raises(Exception, match="No IAM role"):
+        credentials._AWSCredentials__get_role()
 
 
 def test_get_role_reuses_existing_token(credentials, monkeypatch):
@@ -444,7 +459,10 @@ def test_get_credentials_loads_region_from_metadata(s3, monkeypatch):
     assert credentials.token is None
 
 
-def test_get_credentials_loads_role_credentials(s3, monkeypatch):
+@pytest.mark.parametrize(
+    "role", ["apt-role", "arn:aws:iam::123456789012:role/apt-role"]
+)
+def test_get_credentials_loads_role_credentials(s3, monkeypatch, role):
     monkeypatch.delenv("AWS_ACCESS_KEY_ID", raising=False)
     monkeypatch.delenv("AWS_SECRET_ACCESS_KEY", raising=False)
     monkeypatch.delenv("AWS_SESSION_TOKEN", raising=False)
@@ -453,7 +471,7 @@ def test_get_credentials_loads_role_credentials(s3, monkeypatch):
     get_role = Mock()
 
     def set_role():
-        credentials.iamrole = "apt-role"
+        credentials.iamrole = role
 
     get_role.side_effect = set_role
     request_json = Mock(
@@ -472,7 +490,7 @@ def test_get_credentials_loads_role_credentials(s3, monkeypatch):
 
     get_role.assert_called_once_with()
     request_json.assert_called_once_with(
-        credentials.credentials_metadata + "apt-role"
+        credentials.credentials_metadata + role
     )
     assert credentials.access_key == "role-key"
     assert credentials.secret_key == "role-secret"
