@@ -108,7 +108,10 @@ class AWSCredentials:
 
         for i in range(RETRIES):
             try:
-                response = urllib.request.urlopen(request, None, 10)
+                # The request target is a fixed IMDS URL.
+                response = urllib.request.urlopen(  # nosec B310
+                    request, None, 10
+                )
                 self.session_token = response.read()
                 break
             except ssl.SSLError as e:
@@ -143,7 +146,10 @@ probable cause is that you don't have IAM role on this machine")
 
         for i in range(RETRIES):
             try:
-                response = urllib.request.urlopen(request, None, 10)
+                # The request target is a fixed IMDS URL.
+                response = urllib.request.urlopen(  # nosec B310
+                    request, None, 10
+                )
                 self.iamrole = str(response.read(), "utf-8")
                 break
             except ssl.SSLError as e:
@@ -194,7 +200,10 @@ cause is that you don't have IAM role on this machine")
 
         for i in range(RETRIES):
             try:
-                response = urllib.request.urlopen(request, None, 30)
+                # The URL is one of the fixed IMDS endpoints.
+                response = urllib.request.urlopen(  # nosec B310
+                    request, None, 30
+                )
                 return json.loads(response.read().decode('utf-8'))
             except ssl.SSLError as e:
                 if 'timed out' in e.message:
@@ -322,7 +331,8 @@ cause is that you don't have IAM role on this machine")
         region = None
         for attempt in range(RETRIES, 0, -1):
             try:
-                return urllib.request.urlopen(
+                # _request always constructs an HTTPS URL.
+                return urllib.request.urlopen(  # nosec B310
                     self._request(uri, resumeSize, ifUnmodifiedSince,
                                   region), None, 30)
             except urllib.error.HTTPError as e:
@@ -331,7 +341,8 @@ cause is that you don't have IAM role on this machine")
                 # deal with the error code
                 if e.code == 400:
                     # token errors are buried in 400 messages so expose
-                    xmlResponse = ET.fromstring(e.read())
+                    # Retain stdlib XML to avoid another runtime dependency.
+                    xmlResponse = ET.fromstring(e.read())  # nosec B314
                     if xmlResponse is not None:
                         e.msg = f"{e} - {xmlResponse.find('Message').text}"
                 if e.code == 301:
@@ -701,7 +712,8 @@ class S3_method:
         https://docs.aws.amazon.com/AmazonS3/latest/API/ErrorResponses.html#RESTErrorResponses
         """
         try:
-            error = ET.fromstring(response.read())
+            # Retain stdlib XML to avoid another runtime dependency.
+            error = ET.fromstring(response.read())  # nosec B314
         except ET.ParseError:
             return ''
 
