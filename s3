@@ -67,7 +67,7 @@ def resume_info(filename):
     return 0, None
 
 
-class AWSCredentials(object):
+class AWSCredentials:
     """
     Class for dealing with IAM role credentials from meta-data server and later
     on to deal with boto/aws config provided keys
@@ -106,7 +106,7 @@ class AWSCredentials(object):
 
         response = None
 
-        for i in range(0, RETRIES):
+        for i in range(RETRIES):
             try:
                 response = urllib.request.urlopen(request, None, 10)
                 self.session_token = response.read()
@@ -141,7 +141,7 @@ probable cause is that you don't have IAM role on this machine")
 
         response = None
 
-        for i in range(0, RETRIES):
+        for i in range(RETRIES):
             try:
                 response = urllib.request.urlopen(request, None, 10)
                 self.iamrole = str(response.read(), "utf-8")
@@ -192,7 +192,7 @@ cause is that you don't have IAM role on this machine")
 
         response = None
 
-        for i in range(0, RETRIES):
+        for i in range(RETRIES):
             try:
                 response = urllib.request.urlopen(request, None, 30)
                 return json.loads(response.read().decode('utf-8'))
@@ -242,7 +242,7 @@ cause is that you don't have IAM role on this machine")
         if region in list(SPECIAL_REGION_ENDPOINTS.keys()):
             host = SPECIAL_REGION_ENDPOINTS[region]
         else:
-            host = 's3.{}.amazonaws.com'.format(region)
+            host = f's3.{region}.amazonaws.com'
 
         return host
 
@@ -333,8 +333,7 @@ cause is that you don't have IAM role on this machine")
                     # token errors are buried in 400 messages so expose
                     xmlResponse = ET.fromstring(e.read())
                     if xmlResponse is not None:
-                        e.msg = "{} - {}".format(
-                            e, xmlResponse.find("Message").text)
+                        e.msg = f"{e} - {xmlResponse.find('Message').text}"
                 if e.code == 301:
                     new_region = e.headers.get("x-amz-bucket-region")
                     redirect_allowed = (
@@ -347,11 +346,15 @@ cause is that you don't have IAM role on this machine")
                         e.close()
                         continue
                     if redirect_allowed:
-                        e.msg = "{} - Set s3auth.conf region to match " \
-                                "bucket: {}".format(e, new_region)
+                        e.msg = (
+                            f"{e} - Set s3auth.conf region to match "
+                            f"bucket: {new_region}"
+                        )
                     else:
-                        e.msg = "{} - Bucket is in a different region; " \
-                                "set Region in s3auth.conf".format(e)
+                        e.msg = (
+                            f"{e} - Bucket is in a different region; "
+                            "set Region in s3auth.conf"
+                        )
 
                 return e
             # For other errors, throw an exception directly
@@ -362,7 +365,7 @@ cause is that you don't have IAM role on this machine")
                     raise Exception(f"Server error code: gc {e.code}")
             except socket.timeout:
                 raise Exception("Socket timeout")
-        raise Exception("Too many redirects for {}".format(uri))
+        raise Exception(f"Too many redirects for {uri}")
 
     def _request(self, uri, resumeSize=0, ifUnmodifiedSince=None,
                  new_region=None):
@@ -384,16 +387,12 @@ cause is that you don't have IAM role on this machine")
             self.bucket_regions[bucket] = new_region
             region = new_region
         host = self.__get_endpoint_for_region(region)
+        quoted_path = urllib.parse.quote(uri_parsed.path, safe='-._~/')
         if self.path_style:
-            host = '{}'.format(host)
-            path = '/{}{}'.format(bucket, urllib.parse.quote(
-                uri_parsed.path,
-                safe='-._~/'))
+            path = f'/{bucket}{quoted_path}'
         else:
-            host = '{}.{}'.format(bucket, host)
-            path = '{}'.format(urllib.parse.quote(
-                uri_parsed.path,
-                safe='-._~/'))
+            host = f'{bucket}.{host}'
+            path = quoted_path
 
         s3url = urllib.parse.urlunparse(
             (
@@ -409,7 +408,7 @@ cause is that you don't have IAM role on this machine")
         request = urllib.request.Request(s3url)
 
         if resumeSize > 0:
-            request.add_header('Range', 'bytes=%d-' % resumeSize)
+            request.add_header('Range', f'bytes={resumeSize}-')
             if ifUnmodifiedSince is not None:
                 request.add_header(
                     'If-Unmodified-Since',
@@ -456,13 +455,11 @@ cause is that you don't have IAM role on this machine")
                              string_to_sign.encode('utf-8'),
                              hashlib.sha256).hexdigest()
 
-        authorization_header = "{} Credential={}/{}, SignedHeaders={}, \
-Signature={}".format(
-            algorithm,
-            self.access_key,
-            credential_scope,
-            self._signed_headers(),
-            signature)
+        authorization_header = (
+            f"{algorithm} Credential={self.access_key}/{credential_scope}, "
+            f"SignedHeaders={self._signed_headers()}, "
+            f"Signature={signature}"
+        )
 
         return authorization_header
 
@@ -497,12 +494,12 @@ Signature={}".format(
     def _payload_hash(self, request):
         payload = request.data
         if payload is None:
-            payload = ''.encode('utf-8')
+            payload = b''
 
         return hashlib.sha256(payload).hexdigest()
 
 
-class APTMessage(object):
+class APTMessage:
     MESSAGE_CODES = {
         100: 'Capabilities',
         102: 'Status',
@@ -518,14 +515,14 @@ class APTMessage(object):
         self.headers = headers
 
     def encode(self):
-        result = '{0} {1}\n'.format(self.code, self.MESSAGE_CODES[self.code])
+        result = f'{self.code} {self.MESSAGE_CODES[self.code]}\n'
         for item in list(self.headers.keys()):
             if self.headers[item] is not None:
-                result += '{0}: {1}\n'.format(item, self.headers[item])
+                result += f'{item}: {self.headers[item]}\n'
         return result + '\n'
 
 
-class S3_method(object):
+class S3_method:
     __eof = False
 
     def __init__(self, config_file='/etc/apt/s3auth.conf'):
@@ -711,7 +708,7 @@ class S3_method(object):
         code = error.find('Code')
         message = error.find('Message')
         if code is not None and message is not None:
-            return '[{}] {}'.format(code.text, message.text)
+            return f'[{code.text}] {message.text}'
 
         # fallback to returning an empty string
         return ''
@@ -723,7 +720,7 @@ class S3_method(object):
 
         self.send_status({'URI': self.uri, 'Message': 'Waiting for headers'})
         allow_resume = True
-        for i in range(0, RETRIES):
+        for i in range(RETRIES):
             if allow_resume:
                 resume_size, resume_mtime = resume_info(self.filename)
             else:
@@ -761,9 +758,9 @@ class S3_method(object):
                 error_detail = self.format_error_response(response)
                 self.send_uri_failure({
                     'URI': self.uri,
-                    'Message': '{}  {}  {}'.format(response.code,
-                                                   response.msg,
-                                                   error_detail),
+                    'Message': (
+                        f'{response.code}  {response.msg}  {error_detail}'
+                    ),
                     'FailReason': 'HttpError' + str(response.code)})
                 try:
                     while True:
