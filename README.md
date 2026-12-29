@@ -65,6 +65,12 @@ Setting `Endpoint` allows for using S3-compatible providers other than Amazon
 AWS. When `Endpoint` is set, automatic 301 region redirection is disabled and
 `Region` is used only for request signing.
 
+Symlinks created through an [s3fs](https://github.com/s3fs-fuse/s3fs-fuse)
+mount of the bucket (for example by aptly's `symlink` link method) are
+followed within the bucket. For absolute targets,
+set `SymlinkRoot` to the path the bucket was mounted at when the links were
+created.
+
 Example of s3auth.conf file:
 
 ```text

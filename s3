@@ -23,6 +23,7 @@ import hashlib
 import hmac
 import json
 import os
+import posixpath
 import re
 import signal
 import socket
@@ -39,6 +40,11 @@ from datetime import datetime, timezone
 from configobj import ConfigObj
 
 RETRIES = 5
+
+# s3fs stores a symlink as an object holding the target path, with the file
+# type in its x-amz-meta-mode header
+MAX_SYMLINKS = 8
+SYMLINK_MAX_SIZE = 4096
 
 SPECIAL_REGION_ENDPOINTS = {
     "cn-north-1": "s3.cn-north-1.amazonaws.com.cn",
@@ -92,6 +98,7 @@ class AWSCredentials:
         self.bucket_regions = {}
         self.default_region = None
         self.default_endpoint = None
+        self.symlink_root = None
 
     def __get_region_for_bucket(self, bucket):
         if bucket in self.bucket_regions:
@@ -306,6 +313,7 @@ cause is that you don't have IAM role on this machine"
         self.default_region = self.__get_region(data)
         self.default_endpoint = data.get("Endpoint")
         self.path_style = self.__get_path_style(data)
+        self.symlink_root = data.get("SymlinkRoot")
 
         if data.get("AccessKeyId") is None:
             self.__get_role()
@@ -336,7 +344,60 @@ cause is that you don't have IAM role on this machine"
         return kSigning
 
     def uriopen(self, uri, resumeSize=0, ifUnmodifiedSince=None):
-        """uriopen(uri) open the remote file and return a file object."""
+        """Open the remote file, following symlinks created by s3fs."""
+        target = uri
+        for _ in range(MAX_SYMLINKS + 1):
+            response = self._uriopen(target, resumeSize, ifUnmodifiedSince)
+            target = self._symlink_target(target, response)
+            if target is None:
+                return response
+        raise Exception(f"Too many levels of symbolic links for {uri}")
+
+    def _symlink_target(self, uri, response):
+        """Return the uri an s3fs symlink points to, or None."""
+        if response.code not in (200, 206):
+            return None
+        try:
+            mode = int(response.headers.get("x-amz-meta-mode", ""))
+        except ValueError:
+            return None
+        if not stat.S_ISLNK(mode):
+            return None
+
+        if response.code == 206:
+            # Only part of the link was requested, read all of it
+            response.close()
+            response = self._uriopen(uri)
+            if response.code != 200:
+                response.close()
+                raise Exception(
+                    f"Failed to read symlink {uri}: "
+                    f"{response.code} {response.msg}"
+                )
+        try:
+            target = response.read(SYMLINK_MAX_SIZE + 1)
+        finally:
+            response.close()
+        if len(target) > SYMLINK_MAX_SIZE:
+            raise Exception(f"Symlink target too long for {uri}")
+        target = target.decode("utf-8")
+
+        uri_parsed = urllib.parse.urlparse(uri)
+        if target.startswith("/"):
+            # Absolute targets are paths in the s3fs mount at SymlinkRoot
+            root = (self.symlink_root or "").rstrip("/")
+            if not self.symlink_root or not target.startswith(root + "/"):
+                raise Exception(
+                    f"Symlink {uri} points outside SymlinkRoot: {target!r}"
+                )
+            path = target[len(root) :]
+        else:
+            path = posixpath.join(posixpath.dirname(uri_parsed.path), target)
+        path = "/" + posixpath.normpath(path).lstrip("/")
+        return urllib.parse.urlunparse(uri_parsed._replace(path=path))
+
+    def _uriopen(self, uri, resumeSize=0, ifUnmodifiedSince=None):
+        """Open the remote object, following S3 region redirects."""
         region = None
         for attempt in range(RETRIES, 0, -1):
             try:
