@@ -191,6 +191,35 @@ def test_fetch_reports_and_drains_http_error(method, tmp_path, capsys):
 
 
 @pytest.mark.parametrize(
+    "code, transient",
+    [
+        (500, True),
+        (503, True),
+        (408, True),
+        (429, True),
+        (403, False),
+        (404, False),
+    ],
+)
+def test_fetch_marks_retryable_http_errors_transient(
+    method, tmp_path, capsys, code, transient
+):
+    response = FakeResponse(
+        code=code,
+        msg="Error",
+        body=b"<Error><Code>SlowDown</Code><Message>Slow</Message></Error>",
+    )
+    method.iam.uriopen = Mock(return_value=response)
+
+    method.fetch(acquire(tmp_path / "Packages"))
+
+    output = capsys.readouterr().out
+    assert f"Message: {code}  Error  [SlowDown] Slow\n" in output
+    assert f"FailReason: HttpError{code}\n" in output
+    assert ("Transient-Failure: true\n" in output) is transient
+
+
+@pytest.mark.parametrize(
     "error",
     [make_ssl_error("timed out"), socket.timeout()],
 )
@@ -255,19 +284,25 @@ def test_fetch_reraises_non_timeout_request_ssl_error(method, tmp_path):
     assert raised.value is error
 
 
-def test_fetch_fails_after_exhausting_request_timeouts(
-    s3, method, tmp_path, monkeypatch
+def test_fetch_reports_transient_failure_after_exhausting_timeouts(
+    s3, method, tmp_path, monkeypatch, capsys
 ):
     monkeypatch.setattr(s3, "RETRIES", 2)
     method.iam.uriopen = Mock(side_effect=socket.timeout)
     sleep = Mock()
     monkeypatch.setattr(s3.time, "sleep", sleep)
 
-    with pytest.raises(Exception, match="Fetch request timed out"):
-        method.fetch(acquire(tmp_path / "Packages"))
+    method.fetch(acquire(tmp_path / "Packages"))
 
     assert method.iam.uriopen.call_count == 2
     assert [item.args[0] for item in sleep.call_args_list] == [1, 3]
+    assert capsys.readouterr().out.endswith(
+        "400 URI Failure\n"
+        "URI: s3://bucket/path\n"
+        "Message: Fetch request timed out\n"
+        "FailReason: Timeout\n"
+        "Transient-Failure: true\n\n"
+    )
 
 
 @pytest.mark.parametrize(

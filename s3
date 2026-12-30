@@ -45,6 +45,8 @@ SPECIAL_REGION_ENDPOINTS = {
     "cn-northwest-1": "s3.cn-northwest-1.amazonaws.com.cn",
 }
 
+TRANSIENT_HTTP_CODES = (408, 429)
+
 TOKEN_TTL_SECONDS = 21600
 TOKEN_HEADER = "X-aws-ec2-metadata-token"
 TOKEN_HEADER_TTL = "X-aws-ec2-metadata-token-ttl-seconds"
@@ -800,15 +802,19 @@ class S3_method:
             # 206 = Partial Content, we now support resume
             if response.code != 200 and response.code != 206:
                 error_detail = self.format_error_response(response)
-                self.send_uri_failure(
-                    {
-                        "URI": self.uri,
-                        "Message": (
-                            f"{response.code}  {response.msg}  {error_detail}"
-                        ),
-                        "FailReason": "HttpError" + str(response.code),
-                    }
-                )
+                failure = {
+                    "URI": self.uri,
+                    "Message": (
+                        f"{response.code}  {response.msg}  {error_detail}"
+                    ),
+                    "FailReason": "HttpError" + str(response.code),
+                }
+                if (
+                    response.code >= 500
+                    or response.code in TRANSIENT_HTTP_CODES
+                ):
+                    failure["Transient-Failure"] = "true"
+                self.send_uri_failure(failure)
                 try:
                     while True:
                         data = response.read(4096)
@@ -919,7 +925,15 @@ class S3_method:
                 )
 
         else:
-            raise Exception("Fetch request timed out")
+            self.send_uri_failure(
+                {
+                    "URI": self.uri,
+                    "Message": "Fetch request timed out",
+                    "FailReason": "Timeout",
+                    "Transient-Failure": "true",
+                }
+            )
+            return
 
         self.send_uri_done(
             {
