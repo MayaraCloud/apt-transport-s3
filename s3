@@ -156,7 +156,10 @@ probable cause is that you don't have IAM role on this machine"
                 response = urllib.request.urlopen(  # nosec B310
                     request, None, 10
                 )
-                self.iamrole = str(response.read(), "utf-8")
+                roles = str(response.read(), "utf-8").split()
+                if not roles:
+                    raise Exception("No IAM role attached to this machine")
+                self.iamrole = roles[0]
                 break
             except ssl.SSLError as e:
                 if "timed out" in e.message:
@@ -310,7 +313,7 @@ cause is that you don't have IAM role on this machine"
         if data.get("AccessKeyId") is None:
             self.__get_role()
             data = self.__request_json(
-                urllib.parse.urljoin(self.credentials_metadata, self.iamrole)
+                self.credentials_metadata + self.iamrole
             )
 
         self.access_key = data["AccessKeyId"]
