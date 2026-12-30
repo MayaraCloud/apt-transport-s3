@@ -23,6 +23,23 @@ def test_apt_message_encodes_code_headers_and_blank_line(s3):
     )
 
 
+def test_apt_message_flattens_newlines_in_values(s3):
+    message = s3.APTMessage(
+        400,
+        {
+            "URI": "s3://bucket/key",
+            "Message": "S3ResponseError: 403 Forbidden\n",
+            "FailReason": "first\r\nsecond\n\nthird",
+        },
+    )
+
+    assert message.encode() == (
+        "400 URI Failure\nURI: s3://bucket/key\n"
+        "Message: S3ResponseError: 403 Forbidden\n"
+        "FailReason: first second third\n\n"
+    )
+
+
 def test_method_initialises_credentials_and_sends_capabilities(
     s3, monkeypatch, capsys
 ):
@@ -156,6 +173,19 @@ def test_run_turns_handler_exceptions_into_failures(method, number):
 
     assert method.run() == 0
     method.fail.assert_called_once_with("ValueError: invalid request")
+
+
+def test_run_reports_multiline_exception_as_one_message(method, capsys):
+    method._read_message = Mock(
+        side_effect=[{"_number": 600, "_text": "URI Acquire"}, None]
+    )
+    method.fetch = Mock(side_effect=Exception("something went wrong\n\n"))
+
+    assert method.run() == 0
+    assert capsys.readouterr().out == (
+        "400 URI Failure\nURI: s3://bucket/path\n"
+        "Message: Exception: something went wrong\n\n"
+    )
 
 
 def test_run_rejects_unknown_message(method):

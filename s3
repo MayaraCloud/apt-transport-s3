@@ -554,7 +554,10 @@ class APTMessage:
         result = f"{self.code} {self.MESSAGE_CODES[self.code]}\n"
         for item in list(self.headers.keys()):
             if self.headers[item] is not None:
-                result += f"{item}: {self.headers[item]}\n"
+                value = re.sub(
+                    r"\s*[\r\n]+\s*", " ", str(self.headers[item])
+                ).strip()
+                result += f"{item}: {value}\n"
         return result + "\n"
 
 
