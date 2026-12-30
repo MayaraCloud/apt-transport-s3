@@ -53,6 +53,15 @@ usual environment variables.
 [IAM role](http://docs.aws.amazon.com/AWSEC2/latest/UserGuide/iam-roles-for-amazon-ec2.html)
 can provide credentials required for using private apt repositories.
 
+Credentials are looked up in this order:
+
+1. `AccessKeyId`/`SecretAccessKey` in s3auth.conf
+1. `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` (and`AWS_SESSION_TOKEN`) environment variables
+1. a web identity token (`AWS_ROLE_ARN` and `AWS_WEB_IDENTITY_TOKEN_FILE`, as set up by
+[IAM roles for service accounts](https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html)
+on EKS) exchanged with STS `AssumeRoleWithWebIdentity`
+1. the EC2 instance metadata service
+
 `Region` sets the default AWS region (falling back to the `AWS_REGION`
 environment variable and then the EC2 instance metadata service). When using
 Amazon S3 without a custom `Endpoint`, if a bucket is in a different region

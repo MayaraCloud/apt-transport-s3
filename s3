@@ -231,6 +231,67 @@ cause is that you don't have IAM role on this machine"
 
         raise Exception(f"request for {url} timed out")
 
+    def __assume_role_with_web_identity(self, region):
+        """Exchange the web identity token for STS temporary credentials."""
+        with open(os.environ["AWS_WEB_IDENTITY_TOKEN_FILE"]) as f:
+            token = f.read().strip()
+
+        if region is None:
+            host = "sts.amazonaws.com"
+        elif region.startswith("cn-"):
+            host = f"sts.{region}.amazonaws.com.cn"
+        else:
+            host = f"sts.{region}.amazonaws.com"
+
+        session_name = (
+            os.environ.get("AWS_ROLE_SESSION_NAME")
+            or f"apt-transport-s3-{int(time.time())}"
+        )
+        body = urllib.parse.urlencode(
+            {
+                "Action": "AssumeRoleWithWebIdentity",
+                "Version": "2011-06-15",
+                "RoleArn": os.environ["AWS_ROLE_ARN"],
+                "RoleSessionName": session_name,
+                "WebIdentityToken": token,
+            }
+        ).encode("utf-8")
+        request = urllib.request.Request(
+            f"https://{host}/",
+            data=body,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+
+        try:
+            # The request target is a fixed HTTPS STS endpoint.
+            with urllib.request.urlopen(  # nosec B310
+                request, None, 30
+            ) as response:
+                # Retain stdlib XML to avoid another runtime dependency.
+                result = ET.fromstring(response.read())  # nosec B314
+        except urllib.error.HTTPError as e:
+            try:
+                error = ET.fromstring(e.read())  # nosec B314
+                code = error.findtext(".//{*}Code")
+                message = error.findtext(".//{*}Message")
+                detail = f"[{code}] {message}"
+            except ET.ParseError:
+                detail = str(e)
+            raise Exception(f"AssumeRoleWithWebIdentity failed: {detail}")
+        except urllib.error.URLError as e:
+            raise Exception(f"STS URL error reason: {e.reason}")
+
+        credentials = result.find(".//{*}Credentials")
+        if credentials is None:
+            raise Exception(
+                "No credentials in AssumeRoleWithWebIdentity response"
+            )
+        return {
+            "AccessKeyId": credentials.findtext("{*}AccessKeyId"),
+            "SecretAccessKey": credentials.findtext("{*}SecretAccessKey"),
+            "Token": credentials.findtext("{*}SessionToken"),
+        }
+
     def __get_region(self, config):
         """We need to know in which region bucket with the repository is, thus
         this fucntion is going to load it from the config file or instance
@@ -306,6 +367,13 @@ cause is that you don't have IAM role on this machine"
         self.default_region = self.__get_region(data)
         self.default_endpoint = data.get("Endpoint")
         self.path_style = self.__get_path_style(data)
+
+        if (
+            data.get("AccessKeyId") is None
+            and os.environ.get("AWS_ROLE_ARN")
+            and os.environ.get("AWS_WEB_IDENTITY_TOKEN_FILE")
+        ):
+            data = self.__assume_role_with_web_identity(self.default_region)
 
         if data.get("AccessKeyId") is None:
             self.__get_role()
