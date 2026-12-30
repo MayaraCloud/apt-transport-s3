@@ -49,6 +49,7 @@ def test_credentials_initialises_metadata_urls(s3):
     assert credentials.default_region is None
     assert credentials.default_endpoint is None
     assert credentials.path_style is False
+    assert credentials.anonymous is False
 
 
 def test_region_cache_returns_cached_and_default_regions(credentials):
@@ -378,11 +379,12 @@ def test_path_style_configuration(credentials, config, expected):
     assert credentials.path_style is expected
 
 
-def test_path_style_rejects_non_boolean(credentials):
+@pytest.mark.parametrize("key", ["PathStyle", "Anonymous"])
+def test_bool_options_reject_non_boolean(credentials, key):
     config = SimpleNamespace(as_bool=Mock(return_value="yes"))
 
-    with pytest.raises(TypeError, match="PathStyle must be a boolean"):
-        credentials._AWSCredentials__get_path_style(config)
+    with pytest.raises(TypeError, match=f"{key} must be a boolean"):
+        credentials._AWSCredentials__get_bool(config, key)
 
 
 def test_get_credentials_reads_complete_config(s3, tmp_path, monkeypatch):
@@ -442,6 +444,28 @@ def test_get_credentials_loads_region_from_metadata(s3, monkeypatch):
 
     assert credentials.default_region == "metadata-region"
     assert credentials.token is None
+
+
+def test_get_credentials_skips_keys_when_anonymous(s3, tmp_path, monkeypatch):
+    monkeypatch.delenv("AWS_ACCESS_KEY_ID", raising=False)
+    monkeypatch.delenv("AWS_SECRET_ACCESS_KEY", raising=False)
+    monkeypatch.delenv("AWS_REGION", raising=False)
+    config = tmp_path / "s3auth.conf"
+    config.write_text("Region = us-east-2\nAnonymous = True\n")
+    credentials = s3.AWSCredentials(str(config))
+    get_role = Mock()
+    request_json = Mock()
+    monkeypatch.setattr(credentials, "_AWSCredentials__get_role", get_role)
+    monkeypatch.setattr(
+        credentials, "_AWSCredentials__request_json", request_json
+    )
+
+    credentials.get_credentials()
+
+    assert credentials.anonymous is True
+    assert credentials.default_region == "us-east-2"
+    get_role.assert_not_called()
+    request_json.assert_not_called()
 
 
 def test_get_credentials_loads_role_credentials(s3, monkeypatch):

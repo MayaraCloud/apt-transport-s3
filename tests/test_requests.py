@@ -65,6 +65,17 @@ def test_path_style_request_uses_custom_endpoint(s3, credentials, monkeypatch):
     assert "x-amz-security-token" not in request_headers["authorization"]
 
 
+def test_anonymous_request_is_unsigned(credentials):
+    credentials.anonymous = True
+
+    request = credentials._request("s3://bucket/dists/stable/Packages", 10)
+
+    assert request.full_url == (
+        "https://bucket.s3.eu-west-1.amazonaws.com/dists/stable/Packages"
+    )
+    assert headers(request) == {"range": "bytes=10-"}
+
+
 def test_request_uses_cached_region(s3, credentials, monkeypatch):
     freeze_time(s3, monkeypatch)
     credentials.bucket_regions["bucket"] = "us-west-2"

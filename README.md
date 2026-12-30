@@ -65,6 +65,10 @@ Setting `Endpoint` allows for using S3-compatible providers other than Amazon
 AWS. When `Endpoint` is set, automatic 301 region redirection is disabled and
 `Region` is used only for request signing.
 
+Setting `Anonymous = True` sends unsigned requests, for buckets that allow
+access without credentials (for example a bucket policy allowing a VPC or IP
+range).
+
 Example of s3auth.conf file:
 
 ```text
