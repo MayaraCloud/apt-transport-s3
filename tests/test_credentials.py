@@ -3,11 +3,32 @@ import hmac
 import json
 import os
 import socket
+import traceback
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 from conftest import MODULE, FakeResponse, make_ssl_error, make_url_error
+
+
+def clear_aws_environment(monkeypatch):
+    for name in (
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_SESSION_TOKEN",
+        "AWS_REGION",
+        "AWS_PROFILE",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
+def write_aws_files(monkeypatch, tmp_path, credentials_text, config_text):
+    credentials_file = tmp_path / "aws-credentials"
+    config_file = tmp_path / "aws-config"
+    credentials_file.write_text(credentials_text)
+    config_file.write_text(config_text)
+    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(credentials_file))
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(config_file))
 
 
 def test_wait_time_uses_exponential_backoff(s3):
@@ -450,6 +471,262 @@ def test_get_credentials_uses_environment(s3, monkeypatch):
     assert credentials.secret_key == "env-secret"
     assert credentials.token == "env-token"
     assert credentials.default_region == "ap-south-1"
+
+
+def test_get_credentials_uses_default_aws_files(s3, tmp_path, monkeypatch):
+    clear_aws_environment(monkeypatch)
+    monkeypatch.delenv("AWS_SHARED_CREDENTIALS_FILE")
+    monkeypatch.delenv("AWS_CONFIG_FILE")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    aws_directory = tmp_path / ".aws"
+    aws_directory.mkdir()
+    (aws_directory / "credentials").write_text(
+        "[default]\n"
+        "aws_access_key_id=file-key\n"
+        "aws_secret_access_key=file-secret\n"
+        "aws_session_token=token%with%interpolation-characters\n"
+    )
+    (aws_directory / "config").write_text("[default]\nregion=eu-central-1\n")
+    credentials = s3.AWSCredentials("/definitely/missing")
+    get_role = Mock()
+    monkeypatch.setattr(credentials, "_AWSCredentials__get_role", get_role)
+
+    credentials.get_credentials()
+
+    assert credentials.access_key == "file-key"
+    assert credentials.secret_key == "file-secret"
+    assert credentials.token == "token%with%interpolation-characters"
+    assert credentials.default_region == "eu-central-1"
+    get_role.assert_not_called()
+
+
+def test_get_credentials_uses_named_aws_profile(s3, tmp_path, monkeypatch):
+    clear_aws_environment(monkeypatch)
+    write_aws_files(
+        monkeypatch,
+        tmp_path,
+        "[default]\n"
+        "aws_access_key_id=default-key\n"
+        "aws_secret_access_key=default-secret\n"
+        "[rotated]\n"
+        "aws_access_key_id=profile-key\n"
+        "aws_secret_access_key=profile-secret\n"
+        "aws_session_token=profile-token\n",
+        "[default]\nregion=us-east-1\n[profile rotated]\nregion=ap-south-1\n",
+    )
+    monkeypatch.setenv("AWS_PROFILE", "rotated")
+    credentials = s3.AWSCredentials("/definitely/missing")
+
+    credentials.get_credentials()
+
+    assert credentials.access_key == "profile-key"
+    assert credentials.secret_key == "profile-secret"
+    assert credentials.token == "profile-token"
+    assert credentials.default_region == "ap-south-1"
+
+
+def test_environment_overrides_aws_files(s3, tmp_path, monkeypatch):
+    clear_aws_environment(monkeypatch)
+    write_aws_files(
+        monkeypatch,
+        tmp_path,
+        "[default]\n"
+        "aws_access_key_id=file-key\n"
+        "aws_secret_access_key=file-secret\n",
+        "[default]\nregion=eu-central-1\n",
+    )
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "env-key")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "env-secret")
+    monkeypatch.setenv("AWS_SESSION_TOKEN", "env-token")
+    monkeypatch.setenv("AWS_REGION", "us-west-2")
+    credentials = s3.AWSCredentials("/definitely/missing")
+
+    credentials.get_credentials()
+
+    assert credentials.access_key == "env-key"
+    assert credentials.secret_key == "env-secret"
+    assert credentials.token == "env-token"
+    assert credentials.default_region == "us-west-2"
+
+
+def test_missing_aws_profile_falls_back_to_imds(s3, tmp_path, monkeypatch):
+    clear_aws_environment(monkeypatch)
+    write_aws_files(
+        monkeypatch,
+        tmp_path,
+        "[default]\n"
+        "aws_access_key_id=file-key\n"
+        "aws_secret_access_key=file-secret\n",
+        "[default]\nregion=eu-central-1\n",
+    )
+    monkeypatch.setenv("AWS_PROFILE", "missing")
+    credentials = s3.AWSCredentials("/definitely/missing")
+    get_role = Mock()
+
+    def set_role():
+        credentials.iamrole = "apt-role"
+
+    get_role.side_effect = set_role
+    request_json = Mock(
+        side_effect=[
+            {"region": "metadata-region"},
+            {
+                "AccessKeyId": "role-key",
+                "SecretAccessKey": "role-secret",
+                "Token": "role-token",
+            },
+        ]
+    )
+    monkeypatch.setattr(credentials, "_AWSCredentials__get_role", get_role)
+    monkeypatch.setattr(
+        credentials, "_AWSCredentials__request_json", request_json
+    )
+
+    credentials.get_credentials()
+
+    assert credentials.access_key == "role-key"
+    assert credentials.secret_key == "role-secret"
+    assert credentials.token == "role-token"
+    assert credentials.default_region == "metadata-region"
+    get_role.assert_called_once_with()
+
+
+@pytest.mark.parametrize(
+    "credential_entry",
+    [
+        "aws_access_key_id=file-key\n",
+        "aws_secret_access_key=file-secret\n",
+    ],
+)
+def test_incomplete_aws_credentials_fall_back_to_imds(
+    s3, tmp_path, monkeypatch, credential_entry
+):
+    clear_aws_environment(monkeypatch)
+    write_aws_files(
+        monkeypatch, tmp_path, f"[default]\n{credential_entry}", ""
+    )
+    monkeypatch.setenv("AWS_REGION", "eu-west-1")
+    credentials = s3.AWSCredentials("/definitely/missing")
+    get_role = Mock()
+
+    def set_role():
+        credentials.iamrole = "apt-role"
+
+    get_role.side_effect = set_role
+    request_json = Mock(
+        return_value={
+            "AccessKeyId": "role-key",
+            "SecretAccessKey": "role-secret",
+            "Token": "role-token",
+        }
+    )
+    monkeypatch.setattr(credentials, "_AWSCredentials__get_role", get_role)
+    monkeypatch.setattr(
+        credentials, "_AWSCredentials__request_json", request_json
+    )
+
+    credentials.get_credentials()
+
+    assert credentials.access_key == "role-key"
+    assert credentials.secret_key == "role-secret"
+    get_role.assert_called_once_with()
+
+
+@pytest.mark.parametrize(
+    "credentials_text, message",
+    [
+        (
+            "aws_access_key_id=\naws_secret_access_key=secret\n",
+            "AccessKeyId required",
+        ),
+        (
+            "aws_access_key_id=key\naws_secret_access_key=\n",
+            "SecretAccessKey required",
+        ),
+    ],
+)
+def test_aws_file_rejects_empty_credentials(
+    s3, tmp_path, monkeypatch, credentials_text, message
+):
+    clear_aws_environment(monkeypatch)
+    write_aws_files(
+        monkeypatch, tmp_path, f"[default]\n{credentials_text}", ""
+    )
+    monkeypatch.setenv("AWS_REGION", "eu-west-1")
+    credentials = s3.AWSCredentials("/definitely/missing")
+
+    with pytest.raises(Exception, match=message):
+        credentials.get_credentials()
+
+
+@pytest.mark.parametrize("file_kind", ["credentials", "config"])
+def test_malformed_aws_file_fails_without_exposing_contents(
+    s3, tmp_path, monkeypatch, file_kind
+):
+    clear_aws_environment(monkeypatch)
+    valid_credentials = (
+        "[default]\n"
+        "aws_access_key_id=file-key\n"
+        "aws_secret_access_key=file-secret\n"
+    )
+    write_aws_files(
+        monkeypatch,
+        tmp_path,
+        valid_credentials if file_kind == "config" else "not INI top-secret\n",
+        "[default]\nregion=eu-central-1\n"
+        if file_kind == "credentials"
+        else "not INI top-secret\n",
+    )
+    if file_kind == "credentials":
+        monkeypatch.setenv("AWS_REGION", "eu-west-1")
+    else:
+        monkeypatch.setenv("AWS_ACCESS_KEY_ID", "env-key")
+        monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "env-secret")
+    credentials = s3.AWSCredentials("/definitely/missing")
+
+    with pytest.raises(Exception, match="Unable to parse AWS file") as raised:
+        credentials.get_credentials()
+
+    formatted_exception = "".join(
+        traceback.format_exception(
+            raised.type, raised.value, raised.value.__traceback__
+        )
+    )
+    assert "top-secret" not in formatted_exception
+
+
+def test_aws_file_read_error_is_reported(s3, tmp_path, monkeypatch):
+    clear_aws_environment(monkeypatch)
+    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path))
+    monkeypatch.setenv("AWS_REGION", "eu-west-1")
+    credentials = s3.AWSCredentials("/definitely/missing")
+
+    with pytest.raises(Exception, match="Unable to read AWS file"):
+        credentials.get_credentials()
+
+
+def test_empty_aws_file_region_falls_back_to_metadata(
+    s3, tmp_path, monkeypatch
+):
+    clear_aws_environment(monkeypatch)
+    write_aws_files(
+        monkeypatch,
+        tmp_path,
+        "[default]\n"
+        "aws_access_key_id=file-key\n"
+        "aws_secret_access_key=file-secret\n",
+        "[default]\nregion=\n",
+    )
+    credentials = s3.AWSCredentials("/definitely/missing")
+    request_json = Mock(return_value={"region": "metadata-region"})
+    monkeypatch.setattr(
+        credentials, "_AWSCredentials__request_json", request_json
+    )
+
+    credentials.get_credentials()
+
+    assert credentials.default_region == "metadata-region"
+    request_json.assert_called_once_with(credentials.instance_metadata)
 
 
 def test_get_credentials_loads_region_from_metadata(s3, monkeypatch):

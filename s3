@@ -18,6 +18,7 @@
 #
 # https://github.com/MayaraCloud/apt-transport-s3
 
+import configparser
 import email.utils
 import hashlib
 import hmac
@@ -196,6 +197,64 @@ cause is that you don't have IAM role on this machine"
         else:
             raise Exception(f"Config file: {self.conf_file} doesn't exist")
 
+    @staticmethod
+    def __aws_profile():
+        return os.environ.get("AWS_PROFILE") or "default"
+
+    @staticmethod
+    def __read_aws_file(environment_variable, default_filename):
+        """Read an AWS INI file, returning None when it does not exist."""
+        filename = os.path.expanduser(
+            os.environ.get(environment_variable, f"~/.aws/{default_filename}")
+        )
+        parser = configparser.ConfigParser(interpolation=None)
+        try:
+            with open(filename, encoding="utf-8") as stream:
+                parser.read_file(stream)
+        except FileNotFoundError:
+            return None
+        except configparser.Error as error:
+            error_name = error.__class__.__name__
+            raise Exception(
+                f"Unable to parse AWS file {filename}: {error_name}"
+            ) from None
+        except (OSError, UnicodeError) as error:
+            raise Exception(
+                f"Unable to read AWS file {filename}: {error}"
+            ) from error
+        return parser
+
+    def __get_aws_file_credentials(self):
+        """Return credentials for the selected shared-file profile."""
+        parser = self.__read_aws_file(
+            "AWS_SHARED_CREDENTIALS_FILE", "credentials"
+        )
+        profile = self.__aws_profile()
+        if parser is None or not parser.has_section(profile):
+            return None
+
+        section = parser[profile]
+        access_key = section.get("aws_access_key_id")
+        secret_key = section.get("aws_secret_access_key")
+        if access_key is None or secret_key is None:
+            return None
+        return {
+            "AccessKeyId": access_key,
+            "SecretAccessKey": secret_key,
+            "Token": section.get("aws_session_token"),
+        }
+
+    def __get_aws_file_region(self):
+        """Return the selected profile's region from the AWS config file."""
+        parser = self.__read_aws_file("AWS_CONFIG_FILE", "config")
+        profile = self.__aws_profile()
+        section_name = (
+            profile if profile == "default" else f"profile {profile}"
+        )
+        if parser is None or not parser.has_section(section_name):
+            return None
+        return parser[section_name].get("region")
+
     def __request_json(self, url):
         if not self.session_token:
             self.__imdsv2_ensure_token()
@@ -238,6 +297,8 @@ cause is that you don't have IAM role on this machine"
         """
         # try to load region from config file
         region = config.get("Region")
+        if region is None or region == "":
+            region = self.__get_aws_file_region()
         # if region is not defied load it from instance metadata
         if region is None or region == "":
             region = self.__request_json(self.instance_metadata)["region"]
@@ -295,10 +356,21 @@ cause is that you don't have IAM role on this machine"
 
         # Setting up AWS creds based on environment variables if env vars
         # doesn't exist setting var value to None
-        if data.get("AccessKeyId") is None:
+        if (
+            data.get("AccessKeyId") is None
+            or data.get("SecretAccessKey") is None
+        ):
             data["AccessKeyId"] = os.environ.get("AWS_ACCESS_KEY_ID")
             data["SecretAccessKey"] = os.environ.get("AWS_SECRET_ACCESS_KEY")
             data["Token"] = os.environ.get("AWS_SESSION_TOKEN")
+
+        if (
+            data.get("AccessKeyId") is None
+            or data.get("SecretAccessKey") is None
+        ):
+            file_credentials = self.__get_aws_file_credentials()
+            if file_credentials is not None:
+                data.update(file_credentials)
 
         if data.get("Region") is None:
             data["Region"] = os.environ.get("AWS_REGION")
@@ -307,7 +379,10 @@ cause is that you don't have IAM role on this machine"
         self.default_endpoint = data.get("Endpoint")
         self.path_style = self.__get_path_style(data)
 
-        if data.get("AccessKeyId") is None:
+        if (
+            data.get("AccessKeyId") is None
+            or data.get("SecretAccessKey") is None
+        ):
             self.__get_role()
             data = self.__request_json(
                 urllib.parse.urljoin(self.credentials_metadata, self.iamrole)

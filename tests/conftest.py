@@ -65,6 +65,15 @@ def block_unexpected_network(monkeypatch):
     monkeypatch.setattr(MODULE.urllib.request, "urlopen", urlopen)
 
 
+@pytest.fixture(autouse=True)
+def isolate_aws_files(monkeypatch, tmp_path):
+    monkeypatch.setenv(
+        "AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "missing-credentials")
+    )
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "missing-config"))
+    monkeypatch.delenv("AWS_PROFILE", raising=False)
+
+
 @pytest.fixture
 def s3():
     return MODULE

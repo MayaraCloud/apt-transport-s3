@@ -1,10 +1,9 @@
 # apt-transport-s3
 
 Allow to have a privately hosted apt repository on S3. Access keys are read from
-`/etc/apt/s3auth.conf` file or IAM role if machine is hosted on AWS or has
-access to AWS metadata server on 169.254.169.254.  They are also taken from the
-usual environment variables. If no mechanism worked, botocore is used to determine
-credentials, e.g. from aws credentials file `~/.aws/credentials`.
+`/etc/apt/s3auth.conf`, the usual environment variables, AWS credential files,
+or an IAM role if the machine has access to the AWS metadata server on
+169.254.169.254.
 
 [License and Copyright]: #license--copyright
 [Requirements]: #requirements
@@ -47,26 +46,32 @@ credentials, e.g. from aws credentials file `~/.aws/credentials`.
 ### Additional package dependencies (except installed by default in Debian)
 
 1. python-configobj
-2. python3-botocore (optional)
 
 ## Configuration
 
-To determine the aws credentials, apt-transport-s3 uses the following sources:
+To determine AWS credentials, apt-transport-s3 uses the following sources in
+order:
 
 1. `/etc/apt/s3auth.conf`
-2. [Boto](https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html#configuring-credentials) (if botocore is installed) \
-The profile name to use can be set using the environment variable `AWS_PROFILE` (defaults to `default`).
-3. [IAM role](http://docs.aws.amazon.com/AWSEC2/latest/UserGuide/iam-roles-for-amazon-ec2.html) (even if botocore is not installed)
+2. `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN`
+3. `~/.aws/credentials`
+4. [IAM role](http://docs.aws.amazon.com/AWSEC2/latest/UserGuide/iam-roles-for-amazon-ec2.html)
 
-To determine the aws region, apt-transport-s3 uses the following sources:
+To determine the AWS region, it uses:
 
 1. `/etc/apt/s3auth.conf`
-2. Environment Variable `REGION`
-3. [Boto](https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html#configuring-credentials) (if botocore is installed) \
-The profile name to use can be set using the environment variable `AWS_PROFILE` (defaults to `default`).
+2. `AWS_REGION`
+3. `~/.aws/config`
+4. EC2 instance metadata
 
-`Region` sets the default AWS region (falling back to the `AWS_REGION`
-environment variable and then the EC2 instance metadata service). When using
+`AWS_PROFILE` selects the profile and defaults to `default`. Named profiles use
+`[profile name]` sections in the AWS config file and `[name]` sections in the
+credentials file. `AWS_SHARED_CREDENTIALS_FILE` and `AWS_CONFIG_FILE` can
+override the default file locations. Missing files and profiles fall through
+to the next source; malformed files produce an error.
+
+`Region` sets the default AWS region (falling back to `AWS_REGION`, the
+selected AWS config profile, and then EC2 instance metadata). When using
 Amazon S3 without a custom `Endpoint`, if a bucket is in a different region
 the transport automatically follows S3 HTTP 301 redirects using the
 `x-amz-bucket-region` header, re-signs the request, and caches the resolved
