@@ -415,6 +415,7 @@ def test_get_credentials_reads_complete_config(s3, tmp_path, monkeypatch):
         "Region = us-east-2\n"
         "Endpoint = s3.example.test\n"
         "PathStyle = True\n"
+        "SymlinkRoot = /mnt/s3\n"
     )
     request_json = Mock()
     monkeypatch.setattr(
@@ -430,6 +431,7 @@ def test_get_credentials_reads_complete_config(s3, tmp_path, monkeypatch):
     assert credentials.default_region == "us-east-2"
     assert credentials.default_endpoint == "s3.example.test"
     assert credentials.path_style is True
+    assert credentials.symlink_root == "/mnt/s3"
     request_json.assert_not_called()
 
 
