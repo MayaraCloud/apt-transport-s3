@@ -412,6 +412,31 @@ def test_get_credentials_reads_complete_config(s3, tmp_path, monkeypatch):
     request_json.assert_not_called()
 
 
+def test_get_credentials_static_config_does_not_require_token(
+    s3, tmp_path, monkeypatch
+):
+    config = tmp_path / "s3auth.conf"
+    config.write_text(
+        "AccessKeyId = config-key\n"
+        "SecretAccessKey = config-secret\n"
+        "Region = us-west-2\n"
+    )
+    request_json = Mock()
+    monkeypatch.setattr(
+        s3.AWSCredentials, "_AWSCredentials__request_json", request_json
+    )
+    credentials = s3.AWSCredentials(str(config))
+
+    credentials.get_credentials()
+    request = credentials._request("s3://bucket/key")
+
+    assert credentials.token is None
+    headers = {key.lower(): value for key, value in request.header_items()}
+    assert "x-amz-security-token" not in headers
+    assert "x-amz-security-token" not in headers["authorization"]
+    request_json.assert_not_called()
+
+
 def test_get_credentials_uses_environment(s3, monkeypatch):
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "env-key")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "env-secret")
